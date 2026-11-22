@@ -209,7 +209,7 @@ Mỗi người xáo 12 lá của mình thành bộ bài riêng và rút 4 lá.
    - Quá 6 lá thì tự chọn bỏ 1 lá.
    - Hết bộ bài thì xáo đống bài đã bỏ của mình thành bộ mới.
 3. **Đổ** xúc xắc. Kiểm tra chuỗi 3 lần trùng mặt để nhận lá huyền thoại.
-4. **Đánh bài** (không bắt buộc, tối đa 1 lần mỗi lượt người chơi): lá đơn, combo, bẫy hoặc lá huyền thoại, theo đúng mặt vừa đổ. Nếu nhắm vào đối thủ, chủ ngựa bị nhắm có **6 giây** để phản. Cửa sổ phản chỉ mở khi người đó đang cầm lá Phản đúng mặt.
+4. **Đánh bài** (không bắt buộc, tối đa 1 lần mỗi lượt người chơi): lá đơn, combo, bẫy hoặc lá huyền thoại, theo đúng mặt vừa đổ. Nếu nhắm vào đối thủ, chủ ngựa bị nhắm có **10 giây** để phản. Cửa sổ phản chỉ mở khi người đó đang cầm lá Phản đúng mặt.
 5. **Giao lượt ngựa:** chọn 1 ngựa. Ngựa bình thường thì đi theo luật truyền thống. Ngựa bị khống chế thì làm theo khống chế rồi giảm lớp (Định luật 11). Không có lựa chọn hợp lệ nào thì bỏ lượt. Ngựa dừng lại thì xét đá trước, bẫy sau.
 6. Đổ ra 6 thì được đổ thêm: quay lại bước 3, không rút thêm bài. Mỗi lần đổ thêm là một lượt ngựa mới. Chỉ được đánh bài ở lần đổ thêm nếu trong lượt người chơi chưa đánh lần nào.
 
@@ -339,7 +339,7 @@ Tất cả chỉ nổ khi ngựa địch dừng đúng ô (Định luật 2).
 ## Phụ lục — Câu hỏi mở và việc cần đo
 
 - **[Thử] Đặt bẫy với mọi mặt** (Định luật 2.9) và **[Thử] Đoạt Vị** thay cho lá Trục Xuất cũ: cần chơi thử.
-- **Thời gian phản 6 giây:** cần kiểm tra trên điện thoại.
+- **Thời gian phản 10 giây** (6 giây tỏ ra quá ngắn để đọc lá và quyết định): cần kiểm tra thêm trên điện thoại.
 - **Chia lớp trong combo** (Băng Phong, Hộ Thuẫn cho nhiều ngựa): luật hỗ trợ, nhưng giao diện hiện chỉ cho đặt cả combo lên một ngựa.
 - **Đo bằng bot (luật này, bot mức thường):** 2 người khoảng 99 lượt người chơi mỗi người (truyền thống 120), 4 người khoảng 134 (truyền thống 185). Bot đánh khoảng 21 lá mỗi ván, người chơi thật sẽ đánh nhiều hơn.
 - **Số liệu cần cân bằng bằng mô phỏng bot:** số ô của các lá, bảng bậc của lá ★, thời hạn bẫy, số bản trong kho draft. Mục tiêu là số lượt ở Định luật 10.

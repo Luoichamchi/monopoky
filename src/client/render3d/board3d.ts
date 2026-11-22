@@ -10,7 +10,7 @@ import type { GameEvent, GameState, HorseFx, Trap } from '../../core/types.ts';
 import { TIMING } from '../../session.ts';
 import { animate, burst, done, explosion, iconPop, impact, sfxText, shake, svg, utils } from '../render/fx.ts';
 import { CELL, TRACK_CELLS, horseXY } from '../render/layout.ts';
-import type { BoardRenderer } from '../render/renderer.ts';
+import type { BoardRenderer, Spot } from '../render/renderer.ts';
 import { INK, disposeRenderer, noOutline, toon } from './toon.ts';
 import { mergeStatic } from './merge.ts';
 import { SpiritDust, smokeRibbons, time as smokeTime, type Smoke } from './spirit.ts';
@@ -414,6 +414,19 @@ export class Board3D implements BoardRenderer {
       svg('text', { x, y: 0, 'font-size': 15, 'text-anchor': 'middle' }, g, icon);
       if (n(k) > 1 && k !== 'immune') svg('text', { x: x + 8, y: 6, class: 'badge-n' }, g, String(n(k)));
     });
+  }
+
+  spot(at: Spot): [number, number] {
+    const r = this.el.getBoundingClientRect();
+    let v: THREE.Vector3;
+    if ('horse' in at) v = this.horses[at.horse].root.position;
+    else if ('abs' in at) v = this.square(at.abs);
+    else {
+      const [px, py] = horseXY(at.seat, STABLE, 0);
+      v = this.tops[at.seat] ?? new THREE.Vector3(W(px), H.stable, W(py));
+    }
+    const [x, y] = this.screen(v, 'horse' in at ? 0.6 : 0);
+    return [r.x + x, r.y + y];
   }
 
   cheer(horse: number, icon: string, color: string) {

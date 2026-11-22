@@ -144,6 +144,8 @@ test('hidden: other hands, deck order and trap kinds are "?" in a player view', 
   assert.ok(v1.duel!.decks[1].every(c => c === '?'));
   assert.equal(viewState(s, 0).duel!.traps[0].kind, 'bhoden');
   assert.ok(viewEvents(ev, 1).some(e => e.t === 'trap' && e.kind === '?'));
+  assert.ok(viewEvents(ev, 1).some(e => e.t === 'play' && e.picks[0].card === '?'), 'the placing play hides the trap too');
+  assert.ok(!v1.duel!.discards[0].includes('bhoden'), 'and so does the discard pile');
   assert.equal(s.duel!.traps[0].kind, 'bhoden', 'the real state is untouched');
 });
 
@@ -153,7 +155,8 @@ test('reaction: the target answers with a same-face Phản card and the play is 
   put(s, 4, 20);
   s.horses[4].fx = { guard: 1 };
   s.horses[4].shield = 1;
-  step(s, play({ card: 'phakhien', t: [4] }), rng);
+  const ev = step(s, play({ card: 'phakhien', t: [4] }), rng);
+  assert.ok(ev.some(e => e.t === 'play' && e.hit.join() === '1' && e.wait.join() === '1'), 'the screen learns who is hit and who may react');
   assert.equal(s.phase, 'react');
   assert.equal(s.turn, 1);
   assert.deepEqual(legalActions(s), [{ type: 'react', card: '' }, { type: 'react', card: 'ne' }]);
@@ -167,9 +170,20 @@ test('no reaction window when the target has no card of that face', () => {
   const s = ready(3, ['daykeo'], ['ne']);
   put(s, 0, 3);
   put(s, 4, 20);
-  step(s, play({ card: 'daykeo', t: [4] }), rng);
+  const ev = step(s, play({ card: 'daykeo', t: [4] }), rng);
+  assert.ok(ev.some(e => e.t === 'play' && e.hit.join() === '1' && e.wait.length === 0));
   assert.equal(s.phase, 'move');
   assert.equal(s.horses[4].pos, 16);
+});
+
+test('declining a reaction is an event, so every screen shows the hit going through', () => {
+  const s = ready(1, ['phakhien'], ['ne']);
+  put(s, 0, 3);
+  put(s, 4, 20);
+  step(s, play({ card: 'phakhien', t: [4] }), rng);
+  const ev = step(s, { type: 'react', card: '' }, rng);
+  assert.equal(ev[0].t, 'brace');
+  assert.equal(s.phase, 'move');
 });
 
 test('three identical rolls give that face\'s legend', () => {

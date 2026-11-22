@@ -1,7 +1,7 @@
 // SVG board + horses. Knows nothing about networking or rules flow: it draws a state and animates events.
 import { GATE, STABLE, absOf, seatOf } from '../../core/board.ts';
 import type { GameEvent, GameState } from '../../core/types.ts';
-import type { BoardRenderer } from './renderer.ts';
+import type { BoardRenderer, Spot } from './renderer.ts';
 import { TIMING } from '../../session.ts';
 import { animate, burst, createTimeline, done, explosion, iconPop, impact, sfxText, shake, svg, utils } from './fx.ts';
 import { CELL, TRACK_CELLS, center, horseXY } from './layout.ts';
@@ -166,6 +166,16 @@ export class BoardView implements BoardRenderer {
 
   destroy() {
     this.el.remove();
+  }
+
+  spot(at: Spot): [number, number] {
+    if ('seat' in at) {
+      const r = this.stables[at.seat]?.getBoundingClientRect();
+      return r ? [r.x + r.width / 2, r.y + r.height / 2] : [innerWidth / 2, innerHeight / 2];
+    }
+    const [x, y] = 'horse' in at ? this.xy(at.horse) : center(TRACK_CELLS[at.abs]);
+    const p = new DOMPoint(x, y).matrixTransform(this.fx.getScreenCTM() ?? new DOMMatrix());
+    return [p.x, p.y];
   }
 
   /** Little celebration on a horse (cards, bonus). */

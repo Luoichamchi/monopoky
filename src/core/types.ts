@@ -123,8 +123,9 @@ export type GameEvent =
   | { t: 'begin' } // draft over, first roll
   | { t: 'draw'; player: number; card: string } // '?' for other players
   | { t: 'discard'; player: number; card: string }
-  | { t: 'play'; player: number; picks: Pick[]; face: number }
+  | { t: 'play'; player: number; picks: Pick[]; face: number; hit: number[]; wait: number[] } // hit = players attacked, wait = those who get to react
   | { t: 'react'; player: number; card: string }
+  | { t: 'brace'; player: number } // a reaction window closed without a reaction: the hit goes through
   | { t: 'status'; horse: number; kind: keyof HorseFx; n: number }
   | { t: 'trap'; abs: number; owner: number; kind: string; on: boolean }
   | { t: 'spring'; abs: number; owner: number; kind: string; horse: number }

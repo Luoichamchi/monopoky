@@ -165,6 +165,10 @@ export class GameScreen {
         board: () => this.board,
         name: p => this.name(p),
         color: p => this.color(p).main,
+        anchor: p => {
+          const r = this.panels[this.s!.players[p].seat]?.querySelector('.avatar')?.getBoundingClientRect();
+          return r?.width ? [r.x + r.width / 2, r.y + r.height / 2] : this.board.spot({ seat: seatOf(this.s!, p) });
+        },
         refresh: () => this.refreshInput(),
       });
     this.placeHand();
@@ -177,6 +181,7 @@ export class GameScreen {
     this.waiting = false;
     this.lockInput();
     for (const e of u.events) await this.play(e);
+    if (this.duel?.staged && u.state.phase !== 'react') await this.duel.launch();
     this.s = u.state;
     this.board.sync(u.state);
     this.board.setTurn(u.state.phase === 'over' ? -1 : seatOf(u.state, u.state.turn));
@@ -293,37 +298,53 @@ export class GameScreen {
       case 'begin':
         this.say('Bộ bài đã xong. Vào trận!');
         sfx.play('turn');
+        s.phase = 'roll'; // local mirror: close the draft and show the hand before the opening cards fly in
+        this.renderPanels();
         break;
       case 'draw':
+        await this.duel?.drew(e);
         hand(e.player).push(e.card);
         if (e.player === this.me()) sfx.play('gain');
         this.renderPanels();
         break;
-      case 'discard':
+      case 'discard': {
+        const fly = this.duel?.discarded(e); // reads the hand before it is redrawn
         take(e.player, e.card);
         this.say(`${this.name(e.player)} bỏ ${this.cardName(e.card)}`);
         this.renderPanels();
+        await fly;
         break;
-      case 'play':
+      }
+      case 'play': {
+        const fly = this.duel?.played(e); // reads the hand before it is redrawn
         for (const pk of e.picks) if (DUEL_CARDS[pk.card]?.kind !== 'legend') take(e.player, pk.card);
         if (DUEL_CARDS[e.picks[0].card]?.kind === 'legend') s.duel!.legend[e.player] = '';
         this.renderPanels();
         sfx.play('card');
+        if (e.hit.includes(this.me())) setTimeout(() => sfx.play('bomb'), 450);
         this.say(`${this.name(e.player)} đánh ${e.picks.map(p => this.cardName(p.card)).join(' + ')}`);
-        await this.duel?.play(e);
+        await fly;
         break;
-      case 'react':
+      }
+      case 'react': {
+        const fly = this.duel?.reacted(e);
         take(e.player, e.card);
         this.renderPanels();
         this.say(`${this.name(e.player)} phản bằng ${this.cardName(e.card)}!`);
         sfx.play('card');
-        await this.duel?.play(e);
+        setTimeout(() => sfx.play('shield'), 380);
+        await fly;
+        break;
+      }
+      case 'brace':
+        this.say(`${this.name(e.player)} chịu đòn`);
+        await this.duel?.braced(e);
         break;
       case 'legend':
         s.duel!.legend[e.player] = e.card;
         this.say(`🌟 ${this.name(e.player)} đổ trùng 3 lần: nhận ${this.cardName(e.card)}!`);
         sfx.play('win');
-        await this.duel?.play(e);
+        await this.duel?.cast([e.card], e.player, `${this.name(e.player)} nhận lá huyền thoại!`);
         break;
       case 'status':
         if (e.n > 0 && (e.kind === 'ice' || e.kind === 'rev' || e.kind === 'chain')) sfx.play('ice');
@@ -337,6 +358,8 @@ export class GameScreen {
         break;
       case 'spring':
         this.say(`💥 Ngựa của ${this.name(s.horses[e.horse].owner)} dính ${this.cardName(e.kind)} của ${this.name(e.owner)}!`);
+        sfx.play('trap');
+        await this.duel?.sprung(e);
         sfx.play('bomb');
         await this.board.animate(e);
         break;
@@ -349,8 +372,8 @@ export class GameScreen {
         hand(e.to).push(e.card);
         this.say(`${this.name(e.to)} lấy ${e.card !== '?' ? this.cardName(e.card) : 'một lá'} của ${this.name(e.from)}`);
         sfx.play('gain');
+        await this.duel?.stole(e);
         this.renderPanels();
-        await wait(300);
         break;
       case 'seal':
         if (e.on) this.say(`🔒 ${this.name(e.player)} bị Phong Ấn: chưa được đánh bài`);
@@ -372,7 +395,8 @@ export class GameScreen {
 
   private async play(e: GameEvent) {
     const s = this.s!;
-    if (s.duel && ['pick', 'begin', 'draw', 'discard', 'play', 'react', 'legend', 'status', 'trap', 'spring', 'reveal', 'steal', 'seal', 'link'].includes(e.t))
+    if (this.duel?.staged && e.t !== 'react' && e.t !== 'brace') await this.duel.launch(); // a play waiting on the stage hits before its effects show
+    if (s.duel && ['pick', 'begin', 'draw', 'discard', 'play', 'react', 'brace', 'legend', 'status', 'trap', 'spring', 'reveal', 'steal', 'seal', 'link'].includes(e.t))
       return this.playDuel(e);
     switch (e.t) {
       case 'roll':

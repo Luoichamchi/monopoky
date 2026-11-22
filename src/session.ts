@@ -12,18 +12,19 @@ export interface Update {
 
 // Pacing contract with the renderer, so bots wait for animations to finish.
 // ponytail: estimated, not acknowledged by clients; add client "done" acks if animations get long/variable.
-export const TIMING = { hop: 150, roll: 1400, kick: 650, tile: 550, banner: 900, card: 900 };
+export const TIMING = { hop: 150, roll: 1400, kick: 650, tile: 550, banner: 900, card: 1900 }; // card: fly in, read, hit the target
 /** Duel mode: how long a human may think before the rules decide (a random draft pick, no reaction). */
-export const WAIT = { pick: 20_000, react: 6_000 };
+export const WAIT = { pick: 20_000, react: 10_000 };
 export function animMs(events: GameEvent[]): number {
   let ms = 0;
   for (const e of events) {
     if (e.t === 'move') ms += e.jump ? 600 : e.path.length * TIMING.hop + 100;
     else if (e.t === 'roll') ms += TIMING.roll;
     else if (e.t === 'kick') ms += TIMING.kick;
-    else if (e.t === 'tile' || e.t === 'card' || e.t === 'freeze' || e.t === 'spring' || e.t === 'status') ms += TIMING.tile;
+    else if (e.t === 'tile' || e.t === 'card' || e.t === 'freeze' || e.t === 'status') ms += TIMING.tile;
     else if (e.t === 'play' || e.t === 'react' || e.t === 'legend') ms += TIMING.card;
-    else if (e.t === 'trap' || e.t === 'steal') ms += 300;
+    else if (e.t === 'spring') ms += 1300; // the trap card turns face up over its square
+    else if (e.t === 'trap' || e.t === 'steal' || e.t === 'draw' || e.t === 'discard' || e.t === 'brace') ms += 400;
     else if (e.t === 'turn') ms += 150;
   }
   return ms;

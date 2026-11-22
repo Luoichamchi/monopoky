@@ -50,13 +50,14 @@ function pick(s: GameState, card: string, ctx: Ctx) {
   d.order.shift();
   if (d.order.length) return void (s.turn = d.order[0]);
   // draft over: everyone shuffles their 12 cards and draws 4
+  ctx.ev.push({ t: 'begin' });
   s.players.forEach((_, p) => {
     d.decks[p] = shuffle([...d.lists[p]], ctx.rng);
     draw(s, p, START_HAND, ctx);
   });
   s.phase = 'roll';
   s.turn = 0;
-  ctx.ev.push({ t: 'begin' }, { t: 'turn', player: 0 });
+  ctx.ev.push({ t: 'turn', player: 0 });
   startTurn(s, ctx);
 }
 
@@ -113,15 +114,14 @@ function play(s: GameState, picks: Extract<Action, { type: 'play' }>['picks'], c
   }
   d.plays--;
   const face = s.dice;
-  ctx.ev.push({ t: 'play', player: p, picks, face });
-  if (C[picks[0].card].kind !== 'legend') {
-    const queue = victims(s, p, picks).filter(q => reactions(s, q, face).length);
-    if (queue.length) {
-      d.pending = { by: p, picks, face, queue };
-      s.phase = 'react';
-      s.turn = queue[0];
-      return;
-    }
+  const hit = C[picks[0].card].kind === 'legend' ? [] : victims(s, p, picks);
+  const queue = hit.filter(q => reactions(s, q, face).length);
+  ctx.ev.push({ t: 'play', player: p, picks, face, hit, wait: queue });
+  if (queue.length) {
+    d.pending = { by: p, picks, face, queue };
+    s.phase = 'react';
+    s.turn = queue[0];
+    return;
   }
   settle(s, p, picks, ctx);
 }
@@ -142,6 +142,7 @@ function react(s: GameState, card: string, ctx: Ctx) {
     d.pending = undefined;
   };
   if (!card) {
+    ctx.ev.push({ t: 'brace', player: me });
     pend.queue.shift();
     if (pend.queue.length) return void (s.turn = pend.queue[0]);
     back();
