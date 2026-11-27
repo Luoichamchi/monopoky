@@ -83,7 +83,7 @@
   height: clamp(56px,7dvh,64px); padding-bottom: 2px;
 }
 .status { max-height: 100%; max-width: 100%; overflow: auto; font-size: 13px; text-align: center; overflow-wrap: anywhere; }
-.game[data-variant="party"] .status:not(:empty) {
+.game[data-variant="party"] .status.has-message {
   max-width: 100%;
   padding: .22em .85em .25em;
   border: 1px solid var(--ink);
@@ -168,7 +168,9 @@ html:has(.game) { overflow: hidden; }
   .avatar { width: 29%; height: 34px; }
   .panel-slot:first-child .seat-detail { right: auto; left: 0; }
   .table { width: min(100%,680px); margin-inline: auto; grid-template: 'board' minmax(min-content,1fr) 'turn' auto 'dock' auto 'tray' auto / minmax(0,1fr); gap: 4px; }
-  .board-slot { align-self: center; width: 100%; height: auto; aspect-ratio: .86; }
+  .board-slot { position: relative; align-self: center; width: 100%; height: auto; aspect-ratio: .86; }
+  /* Keep the renderer inside the slot when the viewport caps its aspect-ratio height. */
+  .board-slot > :is(.board, .board3d) { position: absolute; inset: 0; }
   .horse .figure image { transform-box: fill-box; transform-origin: center 90%; transform: scale(1.35,.79); }
   .turn-call { height: clamp(50px,12dvh,100px); padding: 3px 8px; border: 1px solid var(--ink); border-top-width: 4px; }
   .turn-call::before { inset: 0; clip-path: none; }

@@ -532,6 +532,7 @@ export class GameScreen {
 
   private say(html: string, symbol?: string) {
     this.status.innerHTML = symbol ? `${engraving(symbol)}<span>${html}</span>` : html;
+    this.status.classList.toggle('has-message', Boolean(html));
   }
 
   // ---------- panels / overlays ----------
