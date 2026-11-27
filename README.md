@@ -26,6 +26,7 @@ npm test             # test luật chơi
 npm run typecheck
 npm run bench        # bot tự đấu: node test/bench.ts [classic|party] [số ván] [ms suy nghĩ của bot Siêu cấp]
 npm run models       # nén model .glb vừa xuất từ Blender (meshopt); file đã nén thì bỏ qua
+npm run steel        # sinh avatar thép SS316 (public/models/avatars-steel/) từ public/models/avatars/
 ```
 
 ## Deploy lên server riêng (chess.tst.io.vn qua Cloudflare Tunnel)

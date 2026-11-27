@@ -9,8 +9,6 @@ export const TILE_SKIN: Record<string, { icon: string; color: string }> = {
   bomb: { icon: '💣', color: '#ff7a59' },
 };
 
-export const CARD_SKIN: Record<string, string> = { reroll: '🎲', freeze: '🧊', shield: '🛡️', lasso: '🪢' };
-
 /** Engraved symbols on the 2D board, centered on a 24-unit tile. */
 export const TILE_ENGRAVING: Record<string, string> = {
   boost: 'M2 -10L-7 1h6l-2 9 10-13H1z',
@@ -21,6 +19,17 @@ export const TILE_ENGRAVING: Record<string, string> = {
   ice: 'M0-9V9 M-8-5 8 5 M-8 5 8-5 M-3-7l3 3 3-3 M-3 7l3-3 3 3',
   bomb: 'M3-5a7 7 0 1 1-4-1l1-3 4 1z M4-8q1-5 5-2 M-5 0l2-2',
 };
+
+export const PARTY_CARD_ENGRAVING: Record<string, string> = {
+  reroll: 'M-8-4 0-9 8-4 8 5 0 10-8 5Z M-8-4 0 1 8-4 M0 1V10 M-4 2h.5m9 0h.5M0-4h.5',
+  freeze: TILE_ENGRAVING.ice,
+  shield: TILE_ENGRAVING.shield,
+  lasso: 'M2-1C-7 2-11-5-5-8S9-6 8 0 0 5-2 2 3-2 6 2 3 9-5 9',
+};
+
+export function engraving(path: string) {
+  return `<svg aria-hidden="true" class="ui-icon engraving" viewBox="-12 -12 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+}
 
 /** Duel cards: placeholder art = a big emoji (to be replaced by illustrations in the card window). */
 export const DUEL_SKIN: Record<string, string> = {

@@ -3,9 +3,28 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { disposeRenderer } from './toon.ts';
 
-export const avatarUrl = (id: string) => `${import.meta.env.BASE_URL}models/avatars/${id}.glb`;
+/** Avatar thép SS316 đánh bóng, sinh từ public/models/avatars/ bằng `npm run steel` (tools/steel.ts). */
+export const avatarUrl = (id: string) => `${import.meta.env.BASE_URL}models/avatars-steel/${id}.glb`;
+
+/** Kim loại bóng chỉ sáng khi có thứ để phản chiếu: một "phòng" PMREM riêng cho avatar (bàn cờ không bị đổi). */
+const envs = new WeakMap<THREE.WebGLRenderer, THREE.Texture>();
+export function steelEnv(r: THREE.WebGLRenderer) {
+  if (!envs.has(r)) {
+    const pm = new THREE.PMREMGenerator(r);
+    envs.set(r, pm.fromScene(new RoomEnvironment(), 0.03).texture);
+    pm.dispose();
+  }
+  return envs.get(r)!;
+}
+/** Gắn env map cho vật liệu avatar: thép bóng không có gì để phản chiếu thì gần như đen. */
+export function steelUp<T extends THREE.Material>(mat: T, r: THREE.WebGLRenderer, intensity = 1.2) {
+  if (mat instanceof THREE.MeshStandardMaterial)
+    Object.assign(mat, { envMap: steelEnv(r), envMapIntensity: intensity });
+  return mat;
+}
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map<string, Promise<GLTF>>();
@@ -70,11 +89,12 @@ export class AvatarPreview {
     const box = new THREE.Box3().setFromObject(this.model);
     this.model.scale.multiplyScalar(1 / (box.max.y - box.min.y)); // 1 unit tall, feet on the floor
     this.model.position.y = -box.min.y / (box.max.y - box.min.y);
-    this.model.traverse(o => (o as THREE.Mesh).isMesh && [(o as THREE.Mesh).material].flat().forEach(m => rimLit(m)));
+    this.model.traverse(o => (o as THREE.Mesh).isMesh && [(o as THREE.Mesh).material].flat().forEach(m => rimLit(steelUp(m, this.renderer))));
     this.scene.add(this.model);
   }
 
   destroy() {
+    this.wanted = '';
     this.ro.disconnect();
     this.controls.dispose();
     disposeRenderer(this.renderer, this.scene);

@@ -31,15 +31,20 @@ const mid = (el: Element): XY => {
 };
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-/** One card as HTML on the Blender-rendered blank (public/art/card-front.webp). */
-export function cardHtml(id: string, extra = '') {
+const illustrated = new Set(['phakhien', 'tichluc', 'giaitru', 'morong', 'ne', 'hoandoi', 'xichchan', 'songma', 'dobay', 'phandon']);
+const kindArt = { hex: 'phakhien', buff: 'tichluc', react: 'phandon', trap: 'dobay', legend: 'songma' };
+export function cardHtml(id: string, extra = '', draftCount?: number) {
   const c: CardDef | undefined = C[id];
   if (!c) return `<div class="dcard back ${extra}"></div>`;
   const pt = c.kind === 'trap' ? '✦' : c.point;
-  return `<div class="dcard ${extra}" data-kind="${c.kind}" style="--k:${KIND_COLOR[c.kind]}" title="${esc(c.name)} — ${esc(c.desc)}">
-    <span class="pt">${pt}</span><span class="art">${DUEL_SKIN[id] ?? '❔'}</span>
+  const tag = draftCount === undefined ? 'div' : 'button';
+  const draftAttr = draftCount === undefined ? '' : ` type="button" data-id="${id}"`;
+  return `<${tag}${draftAttr} class="dcard ${extra}" data-kind="${c.kind}" style="--k:${KIND_COLOR[c.kind]}" title="${esc(c.name)} — ${esc(c.desc)}">
+    <span class="pt">${pt}</span><img class="art" alt="" src="/art/hac-an/${illustrated.has(id) ? id : kindArt[c.kind]}.webp">
+    ${illustrated.has(id) ? '' : `<span class="card-symbol" aria-hidden="true">${DUEL_SKIN[id]}</span>`}
     <span class="nm">${esc(c.name)}</span><span class="ds">${esc(c.desc)}</span>
-    <span class="kd">${KIND_LABEL[c.kind]}${c.combo ? ' ★' : ''}</span></div>`;
+    <span class="kd">${KIND_LABEL[c.kind]}${c.combo ? ' ★' : ''}</span>
+    ${draftCount === undefined ? '' : `<b class="left">×${draftCount}</b>`}</${tag}>`;
 }
 
 export class DuelUI {
@@ -75,14 +80,8 @@ export class DuelUI {
     this.flyEl = Object.assign(document.createElement('div'), { className: 'duel-fly' });
     this.markEl = Object.assign(document.createElement('div'), { className: 'duel-fly marks' });
     this.reactEl.hidden = false;
-    this.tray.classList.add('floating');
-    root.append(this.tray, this.draftEl, this.markEl, this.stageEl, this.castEl, this.flyEl);
-  }
-
-  /** The hand sits in the side rail of a layered board, or floats over a full-table (3D) board. */
-  place(rail: HTMLElement | null) {
-    if (rail) (rail.querySelector('.dock') ?? rail.lastElementChild!).after(this.tray); // right under the dice
-    this.tray.classList.toggle('floating', !rail);
+    root.querySelector('.dock')!.after(this.tray);
+    root.append(this.draftEl, this.markEl, this.stageEl, this.castEl, this.flyEl);
   }
 
   destroy() {
@@ -253,7 +252,7 @@ export class DuelUI {
     const groups = [1, 2, 3, 4, 5, 6, 0].map(f => {
       const ids = Object.keys(C).filter(id => C[id].copies > 0 && C[id].point === f);
       return `<section><h4>${f ? `Mặt ${f}` : 'Bẫy (mọi mặt)'}</h4><div class="row">${ids
-        .map(id => cardHtml(id, `${d.pool[id] ? '' : 'gone'} ${mine && d.pool[id] ? 'can' : ''}`).replace('<div class="dcard', `<div data-id="${id}" class="dcard`).replace(/<\/div>$/, `<b class="left">×${d.pool[id] ?? 0}</b></div>`))
+        .map(id => cardHtml(id, d.pool[id] ? (mine ? 'can' : '') : 'gone', d.pool[id] ?? 0))
         .join('')}</div></section>`;
     });
     const lists = s.players
@@ -268,11 +267,10 @@ export class DuelUI {
         ${this.focus ? `<div class="draft-focus">${cardHtml(this.focus, 'big')}<div class="row">
           ${mine && d.pool[this.focus] ? '<button class="btn" data-take>Chọn lá này</button>' : ''}<button class="btn ghost" data-close>Đóng</button></div></div>` : ''}
       </div>`;
-    const small = matchMedia('(max-width: 760px)').matches; // card texts are too small to read there: preview first
     this.draftEl.querySelectorAll<HTMLElement>('.draft-pool .dcard').forEach(el => {
       const id = el.dataset.id!;
       el.onclick = () => {
-        if (small) return (this.focus = id), this.drawDraft();
+        if (matchMedia('(max-width: 760px)').matches) return (this.focus = id), this.drawDraft();
         if (mine && d.pool[id] > 0) this.host.send({ type: 'pick', card: id });
       };
     });

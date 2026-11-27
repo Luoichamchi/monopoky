@@ -13,7 +13,6 @@ export interface BoardRenderer {
   setPickable(ids: number[], onPick?: (id: number) => void, preview?: (id: number) => number | null): void;
   setSquares(abs: number[], onPick?: (abs: number) => void): void; // duel: make track squares clickable (traps, destinations)
   animate(e: GameEvent): Promise<void>; // move / kick / tile / shield / duel status, traps
-  cheer(horse: number, icon: string, color: string): Promise<void>;
   spot(at: Spot): [number, number]; // page (client) coordinates of a horse, a track square or a seat's corner: where card flights land
   setTurn(seat: number): void; // -1 = nobody
   follow?: boolean; // 3D only: the camera turns to the seat whose turn it is (absent = not supported)

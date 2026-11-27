@@ -13,7 +13,7 @@ export interface RoomView {
   playerOf: number[]; // seat -> player index
 }
 
-/** Who can stand on a mountain (public/models/avatars/<id>.glb). Players carry the id; clients draw it. */
+/** Who can stand on a mountain (public/models/avatars/<id>.glb, drawn as the SS316 steel copy in avatars-steel/). Players carry the id; clients draw it. */
 export const AVATARS = [
   { id: 'ordeval', name: 'Ordeval' },
   { id: 'seraphielle', name: 'Seraphielle' },

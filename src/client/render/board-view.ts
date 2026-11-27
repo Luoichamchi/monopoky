@@ -3,12 +3,12 @@ import { GATE, STABLE, absOf, seatOf } from '../../core/board.ts';
 import type { GameEvent, GameState } from '../../core/types.ts';
 import type { BoardRenderer, Spot } from './renderer.ts';
 import { TIMING } from '../../session.ts';
-import { animate, burst, createTimeline, done, explosion, iconPop, impact, sfxText, shake, svg, utils } from './fx.ts';
-import { CELL, TRACK_CELLS, center, horseXY } from './layout.ts';
+import { animate, createTimeline, done, iconPop, svg, utils } from './fx.ts';
 import type { BoardArt } from './board-art.ts';
-import { DUEL_SKIN, STATUS_ICON, TILE_SKIN } from './skins.ts';
+import { DUEL_SKIN, STATUS_ICON } from './skins.ts';
 import type { HorseFx, Trap } from '../../core/types.ts';
-import { THEME, seatColor } from './theme.ts';
+import { inkEffect, reducedMotion } from './ink-effects.ts';
+import { seatColor } from './theme.ts';
 
 export class BoardView implements BoardRenderer {
   readonly el: HTMLElement;
@@ -37,7 +37,7 @@ export class BoardView implements BoardRenderer {
     this.el = document.createElement('div');
     this.el.className = 'board';
     host.appendChild(this.el);
-    this.root = svg('svg', { viewBox: art.viewBox }, this.el);
+    this.root = svg('svg', { viewBox: art.viewBox, preserveAspectRatio: 'none', role: 'group', 'aria-label': 'Bàn cờ Hắc Ấn' }, this.el);
   }
 
   build(s: GameState) {
@@ -68,8 +68,7 @@ export class BoardView implements BoardRenderer {
       this.pos[h.id] = h.pos;
       const [x, y] = this.xy(h.id, h.pos);
       utils.set([this.horses[h.id], this.projections[h.id]], { x, y, scale: 1, rotate: 0, opacity: 1 });
-      const [wx, wy] = horseXY(seatOf(s, h.owner), h.pos, h.id % 4);
-      this.targets[h.id].setAttribute('transform', this.art.hitTransform(wx, wy, h.pos === STABLE));
+      this.targets[h.id].setAttribute('transform', `translate(${x} ${y})`);
       this.horses[h.id].classList.toggle('shielded', h.shield > 0);
       this.horses[h.id].classList.toggle('frozen', h.frozen > 0);
       this.badges(h.id, h.fx);
@@ -103,8 +102,8 @@ export class BoardView implements BoardRenderer {
   setSquares(abs: number[], onPick?: (abs: number) => void) {
     this.squareLayer.innerHTML = '';
     for (const a of abs) {
-      const [x, y] = center(TRACK_CELLS[a]);
-      const r = svg('rect', { x: x - CELL / 2 + 2, y: y - CELL / 2 + 2, width: CELL - 4, height: CELL - 4, rx: 6, class: 'square-pick', tabindex: 0, role: 'button', 'aria-label': `Ô ${a}` }, this.squareLayer);
+      const [x, y] = this.art.square(a);
+      const r = svg('rect', { x: x - 17, y: y - 9, width: 34, height: 18, rx: 2, class: 'square-pick', tabindex: 0, role: 'button', 'aria-label': `Ô ${a}` }, this.squareLayer);
       r.onclick = () => onPick?.(a);
       r.onkeydown = e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onPick?.(a));
     }
@@ -132,12 +131,9 @@ export class BoardView implements BoardRenderer {
         }
         break;
       case 'spring': {
-        const [x, y] = center(TRACK_CELLS[e.abs]);
         this.traps.get(e.abs)?.remove();
         this.traps.delete(e.abs);
-        shake(this.el, 8);
-        burst(this.fx, x, y, ['#b58cff', '#ffffff', '#ffe14d'], 16);
-        await iconPop(this.fx, x, y, DUEL_SKIN[e.kind] ?? '❔', '#b58cff');
+        await inkEffect(this.fx, this.art.square(e.abs), 'spring');
         break;
       }
       case 'link':
@@ -151,15 +147,18 @@ export class BoardView implements BoardRenderer {
         await this.kick(e.horse);
         break;
       case 'tile':
-        await this.tile(e.horse, e.tile);
+        await inkEffect(this.fx, this.xy(e.horse), e.tile);
+        break;
+      case 'card':
+        if (e.target >= 0) await inkEffect(this.fx, this.xy(e.target), e.card);
         break;
       case 'shield':
         this.horses[e.horse].classList.toggle('shielded', e.on);
-        if (e.on) await burst(this.fx, ...this.xy(e.horse), ['#7fd8ff', '#ffffff'], 10);
+        if (e.on) await inkEffect(this.fx, this.xy(e.horse), 'shield', true);
         break;
       case 'freeze':
         this.horses[e.horse].classList.toggle('frozen', e.on);
-        if (e.on) await burst(this.fx, ...this.xy(e.horse), ['#bdf0ff', '#ffffff'], 14);
+        if (e.on) await inkEffect(this.fx, this.xy(e.horse), 'ice', true);
         break;
     }
   }
@@ -173,14 +172,9 @@ export class BoardView implements BoardRenderer {
       const r = this.stables[at.seat]?.getBoundingClientRect();
       return r ? [r.x + r.width / 2, r.y + r.height / 2] : [innerWidth / 2, innerHeight / 2];
     }
-    const [x, y] = 'horse' in at ? this.xy(at.horse) : center(TRACK_CELLS[at.abs]);
+    const [x, y] = 'horse' in at ? this.xy(at.horse) : this.art.square(at.abs);
     const p = new DOMPoint(x, y).matrixTransform(this.fx.getScreenCTM() ?? new DOMMatrix());
     return [p.x, p.y];
-  }
-
-  /** Little celebration on a horse (cards, bonus). */
-  cheer(horse: number, icon: string, color: string) {
-    return iconPop(this.fx, ...this.xy(horse), icon, color);
   }
 
   // ---------- drawing ----------
@@ -208,7 +202,7 @@ export class BoardView implements BoardRenderer {
   /** A face-down card lying on the square, rimmed in the owner's colour; your own traps show what they are. */
   private trapToken(t: Trap) {
     this.traps.get(t.abs)?.remove();
-    const [x, y] = center(TRACK_CELLS[t.abs]);
+    const [x, y] = this.art.square(t.abs);
     const g = svg('g', { class: 'trap', transform: `translate(${x} ${y})` }, this.trapLayer);
     const card = svg('g', { transform: 'rotate(-8)' }, g);
     svg('rect', { x: -11, y: -15, width: 22, height: 30, rx: 2.5, fill: 'none', stroke: this.art.color(seatOf(this.s, t.owner)), 'stroke-width': 2.5 }, card);
@@ -220,7 +214,7 @@ export class BoardView implements BoardRenderer {
 
   private xy(id: number, pos = this.pos[id]): [number, number] {
     const h = this.s.horses[id];
-    return this.art.anchor(...horseXY(seatOf(this.s, h.owner), pos, id % 4), pos === STABLE);
+    return this.art.horse(seatOf(this.s, h.owner), pos, id % 4);
   }
 
   private showMarker(id: number, to: number | null) {
@@ -256,9 +250,6 @@ export class BoardView implements BoardRenderer {
     const color = this.art.color(seat);
     const projection = svg('g', { class: 'projection' }, this.ground);
     this.projections[id] = projection;
-    svg('ellipse', { cx: 5, cy: 3, rx: 17, ry: 6, fill: '#42345f', opacity: .36 }, projection);
-    svg('ellipse', { rx: 13, ry: 5, fill: color, 'fill-opacity': .36, stroke: color, 'stroke-width': 1.6 }, projection);
-    svg('ellipse', { rx: 8, ry: 3, fill: color }, projection);
     svg('ellipse', { rx: 18, ry: 9, stroke: color, class: 'pick-ring' }, projection);
 
     const g = svg('g', { class: 'horse', 'data-seat': seat }, this.horseLayer);
@@ -267,9 +258,9 @@ export class BoardView implements BoardRenderer {
     svg('ellipse', { cx: 0, cy: -24, rx: 24, ry: 27, class: 'bubble' }, body);
     const figure = svg('g', { class: 'figure' }, body);
     svg('g', { class: 'badges' }, g);
-    svg('image', this.art.sprite, figure);
+    svg('image', this.art.sprite(seat), figure);
     figure.style.animationDelay = `${-(id % 5) * .43}s`;
-    const target = svg('rect', { x: -19, y: -19, width: 38, height: 38, rx: 3, class: 'horse-target', role: 'button', 'aria-label': `Ngựa ${id % 4 + 1} của ${this.s.players[this.s.horses[id].owner].name}` }, this.hitLayer);
+    const target = svg('rect', { x: -16, y: -12, width: 32, height: 23, rx: 3, class: 'horse-target', role: 'button', 'aria-label': `Ngựa ${id % 4 + 1} của ${this.s.players[this.s.horses[id].owner].name}` }, this.hitLayer);
     this.targets[id] = target;
     const pick = () => { if (g.classList.contains('pickable')) this.onPick?.(id); };
     g.onclick = target.onclick = pick;
@@ -310,45 +301,32 @@ export class BoardView implements BoardRenderer {
 
   private async teleport(id: number, to: number) {
     const g = this.horses[id];
-    const [fx, fy] = this.xy(id);
-    burst(this.fx, fx, fy, ['#b28dff', '#ffffff', '#6ee7ff'], 12);
-    await done(animate(g, { scale: 0, rotate: 540, duration: 280, ease: 'inBack' }));
+    const still = reducedMotion();
+    void inkEffect(this.fx, this.xy(id), 'portal', true);
+    if (!still) await done(animate(g, { scale: 0, rotate: 540, duration: 280, ease: 'inBack' }));
     this.pos[id] = to;
     this.paintCells();
     const [x, y] = this.xy(id);
     utils.set([g, this.projections[id]], { x, y });
-    burst(this.fx, x, y, ['#b28dff', '#ffffff', '#6ee7ff'], 12);
-    await done(animate(g, { scale: [0, 1], rotate: [-360, 0], duration: 320, ease: 'outBack(2)' }));
+    void inkEffect(this.fx, [x, y], 'portal', true);
+    if (!still) await done(animate(g, { scale: [0, 1], rotate: [-360, 0], duration: 320, ease: 'outBack(2)' }));
   }
 
   private async kick(id: number) {
     const g = this.horses[id];
     const [x, y] = this.xy(id);
-    const color = seatColor(seatOf(this.s, this.s.horses[id].owner)).main;
-    shake(this.el, 10);
-    impact(this.fx, x, y, color);
-    burst(this.fx, x, y, [color, '#fff', '#ffe14d'], 16);
-    sfxText(this.fx, x, y, THEME.sfx[Math.floor(Math.random() * THEME.sfx.length)], '#ffe14d');
-    await done(
-      createTimeline()
-        .add(g, { y: y - 70, rotate: 720, scale: 1.4, duration: 300, ease: 'outQuad' })
-        .add(g, { scale: 0, opacity: 0, duration: 150 }),
-    );
+    const still = reducedMotion();
+    const strike = inkEffect(this.fx, [x, y], 'kick');
+    if (!still) {
+      await done(createTimeline()
+        .add(g, { x: x + 12, y: y - 18, rotate: 18, duration: 165, ease: 'outQuad' })
+        .add(g, { opacity: 0, duration: 130 }));
+    }
+    await strike;
     this.pos[id] = STABLE;
     this.paintCells();
     const [sx, sy] = this.xy(id);
     utils.set([g, this.projections[id]], { x: sx, y: sy, rotate: 0 });
-    await done(animate(g, { scale: [0, 1], opacity: 1, duration: 200, ease: 'outBack(3)' }));
-  }
-
-  private async tile(id: number, kind: string) {
-    const [x, y] = this.xy(id);
-    const skin = TILE_SKIN[kind];
-    if (kind === 'bomb') {
-      shake(this.el, 14);
-      explosion(this.fx, x, y);
-      sfxText(this.fx, x, y, 'DOKAAN!', '#ff7a59');
-    }
-    await iconPop(this.fx, x, y, skin.icon, skin.color);
+    if (!still) await done(animate(g, { opacity: [0, 1], duration: 110 }));
   }
 }

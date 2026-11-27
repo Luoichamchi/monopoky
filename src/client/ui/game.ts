@@ -5,7 +5,7 @@ import type { Action, GameEvent, GameState } from '../../core/types.ts';
 import { CARD_INFO } from '../../core/variants/party/cards.ts';
 import { TILE_INFO } from '../../core/variants/party/tiles.ts';
 import { getVariant } from '../../core/variants/index.ts';
-import { BOT_LABEL } from '../../protocol.ts';
+import { AVATARS, BOT_LABEL, isAvatar } from '../../protocol.ts';
 import type { Update } from '../../session.ts';
 import { unlock } from '../audio/engine.ts';
 import { music } from '../audio/music.ts';
@@ -13,9 +13,8 @@ import { sfx, type Sfx } from '../audio/sfx.ts';
 import { look, saveLook, type Look } from '../look.ts';
 import { loadBoard, loadDice, type BoardRenderer, type DiceRenderer, type TemplateKind } from '../render/renderer.ts';
 import { confetti } from '../render/fx.ts';
-import { SmokeCall } from '../render3d/smoke-call.ts';
 import { chargeOf } from '../dice/motion.ts';
-import { CARD_SKIN, TILE_SKIN } from '../render/skins.ts';
+import { engraving, PARTY_CARD_ENGRAVING, TILE_ENGRAVING } from '../render/skins.ts';
 import { THEME, seatColor } from '../render/theme.ts';
 import { esc } from './dom.ts';
 import { icon } from './icons.ts';
@@ -38,12 +37,10 @@ export class GameScreen {
   private dice!: DiceRenderer;
   private shown: Partial<Look> = {}; // templates currently on screen
   private status: HTMLElement;
-  private smoke?: SmokeCall; // spirit smoke behind the turn notice
   private panels: HTMLElement[] = [];
   private s?: GameState;
   private tasks: (() => Promise<void>)[] = []; // updates and template swaps run strictly in order
   private busy = false;
-  private canRoll = false;
   private waiting = false; // an action was sent, wait for the answer
   private aiming?: string; // card being targeted
   private autoMove?: ReturnType<typeof setTimeout>;
@@ -62,42 +59,29 @@ export class GameScreen {
     this.el.innerHTML = `
       <header class="topbar">
         <button class="btn ghost icon" data-leave title="Về menu" aria-label="Về menu">${icon('back')}</button>
-        <div class="arena-brand arena-only">${icon('star')} Thiên Mã</div>
-        <div class="status" aria-live="polite"></div>
+        <span class="table-wordmark">Thiên Mã<img alt="" src="/art/hac-an/crest.webp"></span><span class="mode-name" data-variant></span>
+        <section class="roster" aria-label="Người chơi">
+        <div class="panel-slot s0"></div><div class="panel-slot s1"></div>
+        <div class="panel-slot s2"></div><div class="panel-slot s3"></div>
+        </section>
         <button class="btn ghost icon" data-follow hidden></button>
         <button class="btn ghost icon" data-settings title="Cài đặt" aria-label="Cài đặt">${icon('gear')}</button>
         <button class="btn ghost icon" data-help title="Luật chơi" aria-label="Luật chơi">${icon('help')}</button>
       </header>
-      <div class="table"><div class="grid">
-        <div class="arena-stage">
-          <div class="arena-heading arena-only"><h1>Tinh bàn</h1><span data-variant></span></div>
-          <div class="board-slot"></div>
-        </div>
-        <div class="arena-rail">
-          <div class="dock">
-            <div class="turn-portrait arena-only"><span>Lượt hiện tại</span><strong data-turn-name></strong></div>
-            <div class="roll-well"><div class="dice-slot"></div>
-              <button class="roll-button arena-only" data-roll disabled>Đổ xúc xắc <kbd>Space</kbd></button>
-              <button class="btn" data-pass hidden>Bỏ lượt</button>
-            </div>
-            <div class="hand" aria-label="Thẻ bài của người đang tới lượt"></div>
+      <div class="table">
+        <aside class="turn-call" role="status" hidden><div class="turn-caption"><strong data-turn-name></strong><span class="call-box"></span></div></aside>
+        <div class="board-slot"></div>
+        <div class="dock">
+          <div class="status-row"><div class="status" aria-live="polite"></div></div>
+          <div class="roll-well"><div class="dice-slot"></div>
+            <button class="btn" data-pass hidden>Bỏ lượt</button>
           </div>
-          <section class="roster">
-            <header class="roster-title arena-only"><h2>Kỵ sĩ</h2><span data-round></span></header>
-            <div class="panel-slot s0"></div><div class="panel-slot s1"></div>
-            <div class="panel-slot s2"></div><div class="panel-slot s3"></div>
-          </section>
+          <div class="hand" role="group" aria-label="Thẻ bài của người đang tới lượt" hidden></div>
         </div>
-      </div></div>
-      <div class="turn-call" role="status" hidden><canvas class="call-smoke" aria-hidden="true"></canvas><span class="call-box"></span></div>
+      </div>
       <div class="overlay" hidden></div>`;
     host.appendChild(this.el);
     this.status = this.el.querySelector('.status')!;
-    try {
-      this.smoke = new SmokeCall(this.el.querySelector('.call-smoke')!);
-    } catch (e) {
-      console.warn('turn smoke unavailable', e); // the notice still shows, without smoke
-    }
     this.setLook({ ...look }); // first task: load the chosen templates before any update is drawn
     this.panels = [0, 1, 2, 3].map(i => this.el.querySelector<HTMLElement>(`.s${i}`)!);
     this.el.querySelector<HTMLButtonElement>('[data-leave]')!.onclick = () => conn.leave();
@@ -109,7 +93,6 @@ export class GameScreen {
       this.showFollow();
     };
     this.el.querySelector<HTMLButtonElement>('[data-pass]')!.onclick = () => this.send({ type: 'pass' });
-    this.el.querySelector<HTMLButtonElement>('[data-roll]')!.onclick = () => this.canRoll && this.send({ type: 'roll' });
     addEventListener('keydown', this.keyHandler);
     unlock(); // audio may only start after a user gesture; the menu click that opened this screen usually counts
     music.play(true);
@@ -123,7 +106,6 @@ export class GameScreen {
     this.tasks = [];
     this.board?.destroy();
     this.dice?.destroy();
-    this.smoke?.destroy();
     this.duel?.destroy();
     this.el.remove();
   }
@@ -171,7 +153,6 @@ export class GameScreen {
         },
         refresh: () => this.refreshInput(),
       });
-    this.placeHand();
     if (!this.s) {
       this.build(u.state);
       this.s = u.state;
@@ -192,7 +173,7 @@ export class GameScreen {
     const needBoard = l.board !== this.shown.board;
     const needDice = l.dice !== this.shown.dice;
     if (!needBoard && !needDice) return;
-    if (this.board && this.dice) this.lockInput();
+    if (this.s) this.lockInput();
     const before = this.status.innerHTML;
     if ((needBoard && l.board === '3d') || (needDice && l.dice === '3d')) this.say('Đang tải giao diện 3D…');
     const [makeBoard, makeDice] = await Promise.all([needBoard && loadBoard(l.board), needDice && loadDice(l.dice)]);
@@ -200,13 +181,8 @@ export class GameScreen {
       this.board?.destroy();
       this.board = makeBoard(this.el.querySelector('.board-slot')!);
       this.board.onHop = () => sfx.play('hop');
-      this.el.classList.toggle('full-board', !!this.board.fullTable);
       this.showFollow();
-      const layered = !this.board.fullTable;
-      this.el.dataset.theme = layered ? 'atlas' : '3d';
-      const anchor = this.el.querySelector(layered ? '.roll-well' : '[data-settings]')!;
-      anchor.before(this.status);
-      this.placeHand();
+      this.el.dataset.theme = this.board.fullTable ? '3d' : 'atlas';
       if (this.s) {
         this.build(this.s);
         this.board.setTurn(this.s.phase === 'over' ? -1 : seatOf(this.s, this.s.turn));
@@ -221,10 +197,6 @@ export class GameScreen {
     }
     this.shown = { ...l };
     this.say(before);
-  }
-
-  private placeHand() {
-    this.duel?.place(this.board && !this.board.fullTable ? this.el.querySelector<HTMLElement>('.arena-rail') : null);
   }
 
   /** Draw a fresh board, seen from this browser's own seat (spectators keep the default view). */
@@ -359,9 +331,8 @@ export class GameScreen {
       case 'spring':
         this.say(`💥 Ngựa của ${this.name(s.horses[e.horse].owner)} dính ${this.cardName(e.kind)} của ${this.name(e.owner)}!`);
         sfx.play('trap');
-        await this.duel?.sprung(e);
-        sfx.play('bomb');
         await this.board.animate(e);
+        await this.duel?.sprung(e);
         break;
       case 'reveal':
         this.say(`🔍 Bẫy đó là ${this.cardName(e.kind)}`);
@@ -416,8 +387,8 @@ export class GameScreen {
         }
         if (e.t === 'kick') sfx.play('kick');
         if (e.t === 'tile') sfx.play(e.tile as Sfx);
-        if (e.t === 'kick') this.say(`💥 ${this.name(s.horses[e.by].owner)} đá ngựa của ${this.name(s.horses[e.horse].owner)}!`);
-        if (e.t === 'tile') this.say(`${TILE_SKIN[e.tile].icon} ${TILE_INFO[e.tile].name}: ${TILE_INFO[e.tile].desc}`);
+        if (e.t === 'kick') this.say(`${this.name(s.horses[e.by].owner)} đá ngựa của ${this.name(s.horses[e.horse].owner)}!`);
+        if (e.t === 'tile') this.say(`<b>${TILE_INFO[e.tile].name}</b> · ${TILE_INFO[e.tile].desc}`, TILE_ENGRAVING[e.tile]);
         await this.board.animate(e);
         break;
       case 'pass':
@@ -428,24 +399,24 @@ export class GameScreen {
       case 'freeze':
         if (e.on) {
           sfx.play('ice');
-          this.say(`❄ Ngựa của ${this.name(s.horses[e.horse].owner)} bị đóng băng, lượt tới không được đi!`);
+          this.say(`Ngựa của ${this.name(s.horses[e.horse].owner)} bị đóng băng, lượt tới không được đi!`, TILE_ENGRAVING.ice);
         }
         await this.board.animate(e);
         break;
       case 'gain':
-        this.say(`${CARD_SKIN[e.card]} ${this.name(e.player)} nhận thẻ <b>${CARD_INFO[e.card].name}</b>`);
+        this.say(`${this.name(e.player)} nhận thẻ <b>${CARD_INFO[e.card].name}</b>`, PARTY_CARD_ENGRAVING[e.card]);
         sfx.play('gain');
         this.s!.players[e.player].cards.push(e.card);
         this.renderPanels();
         await wait(300);
         break;
       case 'card': {
-        this.say(`${CARD_SKIN[e.card]} ${this.name(e.player)} dùng <b>${CARD_INFO[e.card].name}</b>`);
+        this.say(`${this.name(e.player)} dùng <b>${CARD_INFO[e.card].name}</b>`, PARTY_CARD_ENGRAVING[e.card]);
         sfx.play('card');
         const hand = this.s!.players[e.player].cards;
         hand.splice(hand.indexOf(e.card), 1);
         this.renderPanels();
-        await (e.target >= 0 ? this.board.cheer(e.target, CARD_SKIN[e.card], '#fff') : wait(300));
+        await (e.target >= 0 ? this.board.animate(e) : wait(300));
         break;
       }
       case 'turn':
@@ -478,8 +449,6 @@ export class GameScreen {
 
   private lockInput() {
     clearTimeout(this.autoMove);
-    this.canRoll = false;
-    this.el.querySelector<HTMLButtonElement>('[data-roll]')!.disabled = true;
     this.dice.setReady(false, '');
     this.board.setPickable([]);
     this.el.querySelector<HTMLButtonElement>('[data-pass]')!.hidden = true;
@@ -487,9 +456,10 @@ export class GameScreen {
 
   private refreshInput() {
     const s = this.s;
+    if (!s) return; // Piece targets exist once the first state has built the board.
     this.lockInput();
     this.board?.setSquares([]);
-    if (!s || this.waiting || s.phase === 'over' || !this.conn.controls(s.turn) || s.players[s.turn].bot) return this.renderPanels();
+    if (this.waiting || s.phase === 'over' || !this.conn.controls(s.turn) || s.players[s.turn].bot) return this.renderPanels();
     const acts = legalActions(s);
     if (s.duel) {
       this.renderPanels();
@@ -502,16 +472,14 @@ export class GameScreen {
       const cardActs = acts.filter(a => a.type === 'card' && a.card === this.aiming) as Extract<Action, { type: 'card' }>[];
       const pick = (id: number) => cardActs.find(a => a.target === id);
       const ids = s.horses.filter(h => pick(h.id)).map(h => h.id);
-      this.say(`${CARD_SKIN[this.aiming]} Chọn mục tiêu cho <b>${CARD_INFO[this.aiming].name}</b> (Esc để huỷ)`);
+      this.say(`Chọn ngựa cho <b>${CARD_INFO[this.aiming].name}</b> · Bấm lại thẻ để hủy`, PARTY_CARD_ENGRAVING[this.aiming]);
       this.board.setPickable(ids, id => this.send(pick(id)!));
       return this.renderPanels();
     }
 
     if (s.phase === 'roll' && acts.some(a => a.type === 'roll')) {
-      this.canRoll = true;
-      this.el.querySelector<HTMLButtonElement>('[data-roll]')!.disabled = false;
       this.dice.setReady(true, this.color(s.turn).main);
-      this.say(`Lượt của <b>${this.name(s.turn)}</b>`);
+      this.say('Nhấn xúc xắc hoặc phím Space để đổ.');
     } else {
       const moves = acts.filter(a => a.type === 'move') as Extract<Action, { type: 'move' }>[];
       if (acts.length === 1 && moves.length === 1) {
@@ -524,7 +492,7 @@ export class GameScreen {
         id => target(s, s.horses[id], s.dice),
       );
       this.el.querySelector<HTMLButtonElement>('[data-pass]')!.hidden = !acts.some(a => a.type === 'pass');
-      if (moves.length) this.say(`${this.name(s.turn)} đổ <b>${s.dice}</b> — chọn ngựa để đi`);
+      if (moves.length) this.say(`${this.name(s.turn)} đổ <b>${s.dice}</b> · Chọn ngựa để đi`);
     }
     this.renderPanels();
   }
@@ -552,20 +520,18 @@ export class GameScreen {
   private announce(p: number) {
     const s = this.s!, call = this.el.querySelector<HTMLElement>('.turn-call')!;
     const mine = this.conn.controls(p) && !s.players[p].bot;
+    const player = s.players[p];
+    const avatar = isAvatar(player.avatar) ? player.avatar : AVATARS[player.seat].id;
+    call.style.setProperty('--portrait', `url("/art/hac-an/${avatar}.webp")`);
     const box = call.querySelector<HTMLElement>('.call-box')!;
-    box.innerHTML = mine ? 'Lượt của bạn!' : `Lượt của ${this.name(p)}`;
-    call.style.setProperty('--c', this.color(p).main);
+    box.textContent = mine ? 'Lượt của bạn' : 'Đang chơi';
     call.classList.toggle('mine', mine);
     call.hidden = false;
-    this.smoke?.show(box, this.color(p).main, mine);
-    call.classList.remove('pop');
-    void call.offsetWidth; // restart the entrance animation
-    call.classList.add('pop');
     return mine;
   }
 
-  private say(html: string) {
-    this.status.innerHTML = html;
+  private say(html: string, symbol?: string) {
+    this.status.innerHTML = symbol ? `${engraving(symbol)}<span>${html}</span>` : html;
   }
 
   // ---------- panels / overlays ----------
@@ -574,39 +540,43 @@ export class GameScreen {
     const s = this.s;
     if (!s) return;
     const acts = this.conn.controls(s.turn) && !this.waiting && !this.busy ? legalActions(s) : [];
+    this.el.dataset.variant = s.variant;
     this.el.querySelector('[data-variant]')!.textContent = getVariant(s.variant).name;
-    this.el.querySelector('[data-round]')!.textContent = `Vòng ${String(s.round).padStart(2, '0')}`;
     this.el.querySelector('[data-turn-name]')!.textContent = s.players[s.turn].name;
-    this.el.style.setProperty('--turn-color', this.color(s.turn).light);
-    this.el.dataset.turnSeat = String(seatOf(s, s.turn));
-    this.panels.forEach(p => (p.innerHTML = ''));
+    const expanded = this.el.querySelector<HTMLDetailsElement>('.player-badge[open]')?.dataset.seat;
+    this.panels.forEach(p => p.replaceChildren());
     s.players.forEach((p, i) => {
       const c = seatColor(p.seat);
       const home = s.horses.filter(h => h.owner === i && h.pos >= GATE + WIN_STEP).length;
       const out = s.horses.filter(h => h.owner === i && h.pos >= 0).length;
       const tag = p.bot ? `Bot ${BOT_LABEL[p.bot]}` : this.conn.controls(i) ? 'Bạn' : 'Người chơi';
       const panel = this.panels[p.seat];
+      const avatar = isAvatar(p.avatar) ? p.avatar : AVATARS[p.seat].id;
+      const publicCards = s.variant === 'party' ? p.cards.map(id =>
+        `<span title="${esc(CARD_INFO[id].desc)}">${engraving(PARTY_CARD_ENGRAVING[id])} ${esc(CARD_INFO[id].name)}</span>`
+      ).join('') : '';
       panel.innerHTML = `
-        <div class="pcard ${s.turn === i && s.phase !== 'over' ? 'active' : ''} ${s.winner === i ? 'winner' : ''}" style="--c:${c.main};--l:${c.light};--d:${c.dark}">
-          <div class="avatar" data-seat="${p.seat}">${THEME.horseGlyph}</div>
-          <div class="pinfo">
-            <div class="pname">${esc(p.name)} ${s.horses.some(h => h.owner === i && h.frozen) ? '<span title="Có ngựa bị đóng băng">❄</span>' : ''}</div>
-            <div class="ptag">${tag}</div>
-            <div class="cards"></div>
+        <details class="player-badge" name="roster" data-seat="${p.seat}" style="--c:${c.main};--d:${c.dark}" ${expanded === String(p.seat) ? 'open' : ''}>
+          <summary class="pcard ${s.turn === i && s.phase !== 'over' ? 'active' : ''}" title="${esc(p.name)}">
+            <img class="avatar" src="/art/hac-an/${avatar}.webp" alt=""><span class="pname">${esc(p.name)}</span>
+          </summary>
+          <div class="seat-detail"><strong>${esc(p.name)}</strong><span>${tag} · Vòng ${s.round}</span>
+            <span>${icon('hoof')} Xuất chuồng ${out}/4</span><span>${icon('flag')} Về đích ${home}/4</span>
+            ${s.horses.some(h => h.owner === i && h.frozen) ? '<span>Có ngựa bị đóng băng</span>' : ''}
+            ${publicCards ? `<div class="public-cards">${publicCards}</div>` : ''}
+            ${s.duel ? this.duelMeta(i) : ''}
           </div>
-          <div class="horse-stats"><span title="Đã xuất chuồng" aria-label="${out} ngựa đã xuất chuồng">${icon('hoof')}${out}/4</span><span title="Đã về đích" aria-label="${home} ngựa đã về đích">${icon('flag')}${home}/4</span></div>
-          ${s.duel ? this.duelMeta(i) : ''}
-        </div>`;
-      if (!s.duel) this.chips(i, acts, panel.querySelector('.cards')!); // duel hands live in the tray
+        </details>`;
     });
-    const hand = this.el.querySelector<HTMLElement>('.hand')!; // 3D has no panels: the turn's cards sit by the dice
-    hand.innerHTML = '';
+    const hand = this.el.querySelector<HTMLElement>('.hand')!;
+    hand.hidden = s.variant !== 'party';
+    hand.replaceChildren();
     if (s.duel) {
       const me = this.me();
       this.duel?.render(s, me >= 0 && s.turn === me && !this.waiting && !this.busy ? acts : []);
       return;
     }
-    this.chips(s.turn, acts, hand);
+    if (s.variant === 'party') this.partyCards(s.turn, acts, hand);
   }
 
   /** Duel line on a player panel: hand size, legend held, seals. */
@@ -617,21 +587,32 @@ export class GameScreen {
     return `<div class="duel-meta"><span title="Bài trên tay">🂠 ${this.s!.players[p].cards.length}</span>${traps ? `<span title="Bẫy trên bàn">✦ ${traps}</span>` : ''}${legend}${d.sealed[p] ? '<span title="Bị Phong Ấn">🔒</span>' : ''}${d.aegis[p] ? '<span title="Khiên Thiên Mã">🏵️</span>' : ''}</div>`;
   }
 
-  private chips(i: number, acts: Action[], into: Element) {
-    const s = this.s!;
-    s.players[i].cards.forEach(card => {
+  private partyCards(i: number, acts: Action[], into: Element) {
+    const cards = this.s!.players[i].cards;
+    if (cards.length === 0) {
+      const empty = document.createElement('span');
+      empty.className = 'party-hand-empty';
+      empty.textContent = 'Chưa có thẻ bài';
+      into.appendChild(empty);
+      return;
+    }
+    cards.forEach((card, index) => {
+      const info = CARD_INFO[card];
+      const a = acts.find((x): x is Extract<Action, { type: 'card' }> => x.type === 'card' && x.card === card);
       const b = document.createElement('button');
-      b.className = 'card-chip';
-      b.title = `${CARD_INFO[card].name}: ${CARD_INFO[card].desc}`;
-      b.innerHTML = `${CARD_SKIN[card]} <small>${CARD_INFO[card].name}</small>`;
-      const usable = s.turn === i && acts.some(a => a.type === 'card' && a.card === card);
-      b.disabled = !usable;
-      b.classList.toggle('aiming', this.aiming === card);
+      b.type = 'button';
+      b.className = 'party-card';
+      b.title = info.desc;
+      b.innerHTML = `<span class="party-card-mark">${engraving(PARTY_CARD_ENGRAVING[card])}</span>
+        <span>${esc(info.name)}</span>`;
+      if (card !== 'reroll') b.setAttribute('aria-pressed', String(this.aiming === card));
+      b.disabled = !a;
       b.onclick = () => {
-        const a = acts.find(x => x.type === 'card' && x.card === card) as Extract<Action, { type: 'card' }>;
+        if (!a) return;
         if (a.target < 0) return this.send(a);
         this.aiming = this.aiming === card ? undefined : card;
         this.refreshInput();
+        (into.children[index] as HTMLElement | undefined)?.focus({ preventScroll: true });
       };
       into.appendChild(b);
     });
@@ -700,7 +681,7 @@ export class GameScreen {
         <h2>${esc(v.name)}</h2>
         <p>${esc(v.desc)}</p>
         <ul class="rules">
-          <li>Tới lượt: <b>giữ xúc xắc</b> (hoặc phím <kbd>Space</kbd>) để lắc, thả hoặc vuốt để quăng. Rồi bấm ngựa có vòng sáng để đi.</li>
+          <li>Nhấn <b>xúc xắc</b> hoặc phím <b>Space</b> để đổ. Giữ lâu hơn để lắc mạnh hơn. Sau khi đổ, bấm ngựa có vòng sáng để đi.</li>
           <li>Đổ <b>${v.exitOn.join(' hoặc ')}</b> để xuất chuồng. Đổ <b>6</b> được đổ thêm lượt.</li>
           <li>Không được nhảy qua ngựa khác. Đi đúng vào ô có ngựa địch = <b>đá</b> nó về chuồng.</li>
           <li>Phải dừng đúng ở <b>cửa chuồng</b> (ô trước hàng số). Từ cửa, đổ <i>n</i> lên thẳng bậc <i>n</i>; trong chuồng muốn lên bậc <i>k+1</i> phải đổ đúng <i>k+1</i>.</li>
@@ -712,8 +693,8 @@ export class GameScreen {
           <li>Ngựa bị khống chế (❄ 🔃 ⛓): bấm vào nó để dùng lượt giải 1 lớp.</li>
           <li>Bẫy úp: chỉ nổ khi ngựa địch <b>dừng đúng ô</b>. Đổ trùng 3 lần liên tiếp: nhận lá huyền thoại.</li>
           <li>Ngựa trong cột đích không chịu bất kỳ lá bài nào. Luật đầy đủ: docs/rulebook.md.</li></ul>` : ''}
-        ${party ? `<h3>Ô đặc biệt</h3><ul class="legend">${Object.entries(TILE_INFO).map(([k, t]) => `<li><span class="ico" style="background:${TILE_SKIN[k].color}">${TILE_SKIN[k].icon}</span><b>${t.name}</b> — ${t.desc}</li>`).join('')}</ul>
-        <h3>Thẻ bài</h3><ul class="legend">${Object.entries(CARD_INFO).map(([k, c]) => `<li><span class="ico">${CARD_SKIN[k]}</span><b>${c.name}</b> — ${c.desc}</li>`).join('')}</ul>` : ''}
+        ${party ? `<h3>Ô đặc biệt</h3><ul class="legend">${Object.entries(TILE_INFO).map(([k, t]) => `<li><span class="ico">${engraving(TILE_ENGRAVING[k])}</span><b>${t.name}</b> — ${t.desc}</li>`).join('')}</ul>
+        <h3>Thẻ bài</h3><ul class="legend">${Object.entries(CARD_INFO).map(([k, c]) => `<li><span class="ico">${engraving(PARTY_CARD_ENGRAVING[k])}</span><b>${c.name}</b> — ${c.desc}</li>`).join('')}</ul>` : ''}
         <div class="row"><button class="btn" data-close>Đã hiểu!</button></div>
       </div>`;
     o.querySelector<HTMLButtonElement>('[data-close]')!.onclick = () => (o.hidden = true);

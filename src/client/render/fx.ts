@@ -16,58 +16,6 @@ export function svg<K extends keyof SVGElementTagNameMap>(
 const done = (a: { then: (cb: () => void) => unknown }) => new Promise<void>(r => a.then(() => r()));
 const remove = (e: Element) => () => e.remove();
 
-/** Particles flying out of a point (stars + dots). */
-export function burst(layer: SVGGElement, x: number, y: number, colors: string[], n = 14) {
-  const parts = Array.from({ length: n }, (_, i) =>
-    i % 3 === 0
-      ? svg('text', { x, y, 'font-size': 14, 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: colors[i % colors.length] }, layer, '★')
-      : svg('circle', { cx: x, cy: y, r: utils.random(2, 5), fill: colors[i % colors.length], stroke: THEME.ink, 'stroke-width': 1 }, layer),
-  );
-  return done(
-    animate(parts, {
-      translateX: () => utils.random(-70, 70),
-      translateY: () => utils.random(-70, 50),
-      scale: [{ to: 1.4, duration: 150 }, { to: 0, duration: 500 }],
-      rotate: () => utils.random(-180, 180),
-      duration: 650,
-      ease: 'outExpo',
-      delay: stagger(12),
-      onComplete: () => parts.forEach(p => p.remove()),
-    }),
-  );
-}
-
-/** Manga sound-effect text ("BAM!") popping out. */
-export function sfxText(layer: SVGGElement, x: number, y: number, text: string, color: string) {
-  const g = svg('g', { transform: `translate(${x} ${y - 24})` }, layer);
-  const t = svg('text', { class: 'sfx', fill: color, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, g, text);
-  utils.set(t, { scale: 0, rotate: utils.random(-18, 18) });
-  return done(
-    createTimeline({ onComplete: remove(g) })
-      .add(t, { scale: 1.25, duration: 260, ease: 'outBack(3)' })
-      .add(t, { scale: 1, duration: 120 })
-      .add(t, { translateY: -26, opacity: 0, duration: 300, ease: 'inQuad' }, '+=150'),
-  );
-}
-
-/** Radial speed lines + expanding ring. */
-export function impact(layer: SVGGElement, x: number, y: number, color: string) {
-  const g = svg('g', { transform: `translate(${x} ${y})` }, layer);
-  const ring = svg('circle', { r: 6, fill: 'none', stroke: color, 'stroke-width': 6 }, g);
-  const lines = Array.from({ length: 12 }, (_, i) =>
-    svg('line', { x1: 18, y1: 0, x2: 46, y2: 0, stroke: THEME.ink, 'stroke-width': 3, 'stroke-linecap': 'round', transform: `rotate(${i * 30})` }, g),
-  );
-  animate(ring, { r: 55, 'stroke-width': 0, opacity: [1, 0], duration: 500, ease: 'outCubic' });
-  return done(
-    animate(lines, {
-      opacity: [{ to: 1, duration: 60 }, { to: 0, duration: 340 }],
-      duration: 400,
-      ease: 'outQuad',
-      onComplete: remove(g),
-    }),
-  );
-}
-
 /** Icon pops above a square (tiles, cards). */
 export function iconPop(layer: SVGGElement, x: number, y: number, icon: string, glow: string) {
   const g = svg('g', { transform: `translate(${x} ${y})` }, layer);
@@ -79,21 +27,6 @@ export function iconPop(layer: SVGGElement, x: number, y: number, icon: string, 
       .add([halo, t], { scale: 1.3, translateY: -34, duration: 300, ease: 'outBack(2.5)' })
       .add([halo, t], { scale: 0, opacity: 0, duration: 220, ease: 'inBack' }, '+=180'),
   );
-}
-
-export function explosion(layer: SVGGElement, x: number, y: number) {
-  const g = svg('g', { transform: `translate(${x} ${y})` }, layer);
-  // drawn largest first so the hot core stays on top
-  const rings = ['#ff5f3d', '#ffb347', '#fff2a8'].map(fill => svg('circle', { r: 4, fill }, g));
-  return Promise.all(
-    rings.map((ring, i) =>
-      done(animate(ring, { r: 95 - i * 25, opacity: [{ to: 1, duration: 100 }, { to: 0, duration: 450 }], duration: 550, delay: i * 40, ease: 'outExpo' })),
-    ),
-  ).then(remove(g));
-}
-
-export function shake(el: Element, power = 8) {
-  return done(animate(el, { x: [0, -power, power, -power / 2, power / 2, 0], duration: 360, ease: 'linear' }));
 }
 
 /** Full-screen confetti (HTML layer). */

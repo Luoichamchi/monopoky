@@ -22,5 +22,5 @@ Luật chơi chỉ nằm ở một chỗ. Phần hiển thị (ngựa, hiệu �
 
 ### 2. Model 3D làm trong Blender
 
-- Xuất `.glb` vào `public/models/` rồi chạy `npm run models` (nén meshopt). Code không được giả định toạ độ đỉnh là số thực hay node có transform gốc: đặt vị trí/kích thước node **tương đối** so với giá trị lúc nạp, đọc đỉnh bằng `getX/getY/getZ`.
+- Xuất `.glb` vào `public/models/` rồi chạy `npm run models` (nén meshopt). Avatar (`public/models/avatars/`) là bản gốc; game dùng bản thép SS316 trong `public/models/avatars-steel/`, nên sau khi xuất lại avatar phải chạy thêm `npm run steel`. Code không được giả định toạ độ đỉnh là số thực hay node có transform gốc: đặt vị trí/kích thước node **tương đối** so với giá trị lúc nạp, đọc đỉnh bằng `getX/getY/getZ`.
 - Bàn Tinh bàn Thiên Mã được gộp mesh lúc nạp (`render3d/merge.ts`): mesh cùng vật liệu và cùng ghế thành một lần vẽ. Những object game thay đổi riêng phải giữ tên đúng để không bị gộp: `cell_<ô>`, `stable_<ghế>_floor|glow|rim`, `hub_flag`; cha `stable_<ghế>` / `lane_<ghế>` quyết định ghế của mesh. Muốn làm động một chi tiết mới thì thêm tên của nó vào `KEEP` trong `drawAtlas`.

@@ -75,10 +75,10 @@ export class DiceView3D implements DiceRenderer {
     this.el.className = 'dice3d';
     this.el.setAttribute('aria-label', 'Đổ xúc xắc (nhấn giữ để lắc mạnh hơn, vuốt để quăng)');
     this.el.disabled = true;
-    host.appendChild(this.el);
 
     // the canvas covers the whole board so the die can be thrown across it; the button stays the grip
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    host.appendChild(this.el);
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     this.el.appendChild(this.renderer.domElement);
     this.effect = new OutlineEffect(this.renderer, { defaultThickness: 0.012, defaultColor: [INK.r, INK.g, INK.b] });

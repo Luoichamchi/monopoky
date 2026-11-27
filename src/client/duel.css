@@ -1,85 +1,59 @@
-/* Duel mode: cards on the Blender blank (public/art/card-*.webp), hand tray, draft, reactions, casts. */
-.duel-tray[hidden], .duel-draft[hidden], .duel-cast[hidden] { display: none; }
-
-/* ---------- a card ---------- */
+/* Printed card face, with a live value, name, rules and remaining copies. */
 .dcard {
-  --w: 112px; --k: #e2c892;
-  position: relative; flex: none; width: var(--w); aspect-ratio: 63 / 88; container-type: inline-size;
-  border-radius: calc(var(--w) * .065); background: #151e32 url('/art/card-front.webp') center / 100% 100% no-repeat;
-  color: #f3ebd9; font-family: 'Be Vietnam Pro', system-ui, sans-serif; user-select: none;
-  box-shadow: 0 6px 18px #04071299; transition: transform .16s, box-shadow .16s, opacity .2s, margin .2s;
+  --w: 116px; position: relative; flex: none; width: var(--w); aspect-ratio: 63 / 88;
+  container-type: inline-size; border: 2px solid var(--ink); border-radius: 6px;
+  background: #faf1de; color: var(--ink); user-select: none;
+  box-shadow: 1px 2px var(--ink); transition: transform .16s, translate .16s;
 }
-.dcard::before { /* kind tint on the frame, the art window stays dark */
-  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: radial-gradient(circle at 50% 37%, transparent 33%, color-mix(in srgb, var(--k) 55%, transparent) 130%); mix-blend-mode: soft-light;
-}
-.dcard::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--k) 65%, transparent); }
-.dcard .pt { position: absolute; left: 16.3%; top: 13.4%; translate: -50% -50%; font: 700 12cqw/1 'Cormorant Garamond', Georgia, serif; color: #fae6b1; text-shadow: 0 0 4px #000; }
-.dcard .art { position: absolute; left: 50%; top: 36.9%; translate: -50% -52%; font-size: 31cqw; line-height: 1; filter: drop-shadow(0 0 7px var(--k)); }
-.dcard .nm { position: absolute; left: 13%; right: 13%; top: 68.8%; translate: 0 -50%; text-align: center; font: 700 8.4cqw/1.1 'Be Vietnam Pro', sans-serif; color: #fae6b1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dcard .ds { position: absolute; left: 9%; right: 9%; top: 75%; bottom: 8%; font-size: 6.3cqw; line-height: 1.28; color: #d6d2c6; overflow: hidden; text-align: center; }
-.dcard .kd { position: absolute; right: 26%; top: 9.6%; font: 700 5.4cqw/1 'Be Vietnam Pro', sans-serif; letter-spacing: .05em; text-transform: uppercase; color: var(--k); }
-.dcard .left { position: absolute; right: -6px; bottom: -6px; padding: 2px 6px; border-radius: 10px; background: #e2c892; color: #232532; font-size: 12px; }
-.dcard.back { background-image: url('/art/card-back.webp'); }
-.dcard.back::before, .dcard.back::after { display: none; }
-.dcard.legend { --k: #f2c14e; box-shadow: 0 0 0 2px #f2c14e, 0 0 24px #f2c14e88; }
-.dcard.can { cursor: pointer; box-shadow: 0 0 0 2px #fae6b1, 0 0 16px color-mix(in srgb, var(--k) 70%, transparent); }
-.dcard.can:hover { filter: brightness(1.1); }
-.dcard.sel { translate: 0 -20px; box-shadow: 0 0 0 3px #fff, 0 0 28px var(--k); z-index: 3; }
-.dcard.gone { opacity: .28; filter: grayscale(1); }
+button.dcard { display: block; padding: 0; text-align: inherit; font: inherit; align-content: start; }
+.dcard .art { display: block; margin: 4%; width: 92%; height: 48%; object-fit: cover; border-bottom: 1px solid var(--ink); }
+.dcard .pt, .dcard .kd, .dcard .left { position: absolute; background: var(--ink); color: var(--paper); font-weight: 700; padding: 1px 4px; line-height: 1.3; }
+.dcard .pt { top: 2%; left: 2%; font-size: 11cqw; }
+.dcard .kd { top: 3%; right: 2%; font-size: 6.5cqw; border-bottom: 2px solid var(--k); }
+.dcard .nm, .dcard .ds { display: block; padding: 0 5%; text-align: center; }
+.dcard .nm { font: bold italic 9cqw/1.1 var(--display); }
+.dcard .ds { font-size: 6.5cqw; line-height: 1.23; margin-top: 3%; }
+.dcard .card-symbol { position: absolute; top: 32%; right: 5%; border: 1px solid var(--ink); background: var(--paper); padding: 1px; font-size: 15cqw; line-height: 1.2; filter: grayscale(1); }
+.dcard .left { bottom: -3px; right: -2px; font-size: 11px; }
+.dcard.back { background: var(--ink) url('/art/card-back.webp') center / cover; }
+.dcard.can { cursor: pointer; }
+.dcard.can:hover, .dcard.sel { outline: 2px solid var(--red); outline-offset: 1px; }
+.dcard.sel { translate: 0 -12px; z-index: 3; }
+.dcard.gone { opacity: .42; }
 .dcard.small { --w: 74px; }
-.dcard.big { --w: clamp(120px, 20vw, 190px); }
-
-/* buttons in duel panels: the menu's gold / hairline look */
-:is(.duel-tray, .duel-draft, .duel-react, .status) .btn {
-  border: 1px solid #ead8ae; border-radius: 6px; padding: 7px 14px; box-shadow: none; text-shadow: none;
-  background: linear-gradient(#ead4a7, #cbae77); color: #252530; font: 600 13px/1.2 'Be Vietnam Pro', sans-serif;
+.dcard.big { --w: clamp(135px, 18vw, 195px); }
+.duel-tray { display: flex; flex-direction: column; align-items: center; min-width: 0; margin-top: 5px; }
+.duel-info { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; max-width: 100%; padding: 5px 8px; background: var(--paper); border-block: 1px solid var(--rule); font-size: 13px; }
+.duel-info .btn, .status .btn { padding: 4px 10px; }
+.duel-hand { width: 100%; display: flex; justify-content: safe center; align-items: flex-end; overflow-x: auto; padding: 18px 6px 6px; }
+.duel-hand .dcard { --w: 88px; }
+.duel-hand .dcard + .dcard { margin-left: -12px; }
+.duel-hand.live .dcard:not(.can) { filter: grayscale(.6); opacity: .72; }
+.duel-hand .dcard.can { border-color: var(--red); }
+.duel-draft { position: fixed; inset: 0; z-index: 15; overflow: auto; overscroll-behavior: contain; padding: clamp(12px,3vw,40px); background: var(--paper) url('/art/hac-an/ridge.webp') center bottom / cover fixed; }
+.draft-box { max-width: 1100px; margin: auto; }
+.draft-box header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; border-bottom: 2px solid var(--ink); padding-bottom: 10px; }
+.draft-box h2 { margin: 0; font: bold italic clamp(35px,4vw,64px)/1 var(--display); }
+.draft-box header p { margin: 0; flex: 1; font-size: 14px; }
+.draft-lists { display: flex; list-style: none; flex-wrap: wrap; gap: 5px; padding: 0; }
+.draft-lists li { padding: 4px 7px; border: 1px solid var(--rule); border-left: 4px solid var(--c); font-size: 12px; background: var(--paper); }
+.draft-lists li.now { border-color: var(--ink); font-weight: 700; }
+.draft-pool h4 { display: flex; align-items: center; gap: 10px; margin: 16px 0 10px; font: bold italic 20px var(--display); }
+.draft-pool h4::after { content: ''; flex: 1; height: 1px; background: var(--ink); }
+.draft-pool .row { display: grid; grid-template-columns: repeat(auto-fill,minmax(130px,1fr)); gap: 12px; }
+.draft-pool .dcard { width: 100%; }
+.draft-focus { position: fixed; inset: auto 0 0; z-index: 2; max-height: 90dvh; overflow: auto; display: grid; justify-items: center; gap: 10px; padding: 14px 14px max(16px,env(safe-area-inset-bottom)); background: var(--paper); border-top: 3px solid var(--ink); box-shadow: 0 -10px 40px #211e1b66; }
+.draft-focus .dcard.big { --w: min(220px,49dvh); }
+.draft-focus .ds { font-size: max(13px,6.4cqw); }
+@media (max-width: 760px) {
+  .draft-pool .row { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+  .draft-pool .art { height: 63%; }
+  .draft-box header .btn { font-size: 12px; }
+  .draft-lists li span { display: none; }
+  .duel-hand .dcard { --w: 72px; }
+  .duel-hand .dcard + .dcard { margin-left: -22px; }
+  .game .roster .duel-meta { display: none; }
 }
-:is(.duel-tray, .duel-draft, .duel-react, .status) .btn.ghost { border-color: #c6aa775e; background: #ffffff0d; color: #f3ebd9; }
-
-/* ---------- hand tray (bottom centre, both board templates) ---------- */
-.duel-tray { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
-.duel-tray.floating { position: fixed; left: 50%; bottom: 0; translate: -50% 0; z-index: 6; max-width: 100vw; pointer-events: none; }
-.duel-tray.floating > * { pointer-events: auto; }
-.game:has(.duel-tray.floating:not([hidden])) .turn-call { bottom: 200px; }
-.duel-info {
-  display: flex; gap: 10px; align-items: center; max-width: min(760px, 96vw); padding: 6px 12px; border-radius: 10px;
-  background: #151e32ee; border: 1px solid #c6aa775e; color: #f3ebd9; font: 500 13px/1.35 'Be Vietnam Pro', sans-serif; box-shadow: 0 6px 20px #0008;
-}
-.duel-info > span:not(.duel-hint) { color: #b6bac8; white-space: nowrap; }
-.duel-hint { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.duel-info .btn { padding: 6px 14px; }
-.duel-hand { display: flex; align-items: flex-end; max-width: 100%; padding: 26px 10px 6px; }
-.floating .duel-hand { padding-bottom: 0; margin-bottom: -46px; transition: margin .2s; }
-.floating:hover .duel-hand, .floating .duel-hand:has(.sel) { margin-bottom: 6px; }
-.duel-tray:not(.floating) .duel-info { align-self: stretch; max-width: none; }
-.duel-tray:not(.floating) .dcard { --w: 92px; }
-.duel-tray:not(.floating) .duel-hand { padding-top: 18px; }
-.duel-tray:not(.floating) .duel-hand .dcard + .dcard { margin-left: -16px; }
-.duel-tray:not(.floating) .duel-hand:has(.dcard:nth-child(7)) .dcard + .dcard { margin-left: -30px; } /* 6 + a legend */
-.duel-hand .dcard + .dcard { margin-left: -26px; }
-.duel-hand .dcard:hover { translate: 0 -14px; z-index: 2; }
-.duel-hand.live .dcard:not(.can) { filter: brightness(.55) saturate(.5); } /* your move: only what this roll can play stays lit */
-.duel-hand.live .dcard.can:not(.sel) { translate: 0 -8px; animation: duel-glow 1.1s ease-in-out infinite alternate; }
-@keyframes duel-glow { to { box-shadow: 0 0 0 2px #fae6b1, 0 0 26px color-mix(in srgb, var(--k) 90%, transparent); } }
-.duel-hand .dcard.sel:hover { translate: 0 -20px; }
-
-/* ---------- draft ---------- */
-.duel-draft { position: fixed; inset: 0; z-index: 15; overflow: auto; padding: 16px; background: #0a1020f0; color: #f3ebd9; font-family: 'Be Vietnam Pro', system-ui, sans-serif; }
-.draft-box { max-width: 1120px; margin: 0 auto; }
-.draft-box header { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
-.draft-box h2 { margin: 0; font: 600 34px/1 'Cormorant Garamond', Georgia, serif; }
-.draft-box header p { margin: 0; flex: 1; color: #b6bac8; }
-.draft-lists { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 12px 0; }
-.draft-lists li { padding: 6px 10px; border-radius: 8px; border: 1px solid #ffffff1c; border-left: 4px solid var(--c); background: #ffffff08; font-size: 13px; }
-.draft-lists li.now { box-shadow: 0 0 0 1px var(--c), 0 0 14px color-mix(in srgb, var(--c) 50%, transparent); }
-.draft-lists li span { letter-spacing: 1px; }
-.draft-pool h4 { margin: 14px 0 8px; color: #e2c892; font: 600 11px/1 'Be Vietnam Pro', sans-serif; letter-spacing: .18em; text-transform: uppercase; }
-.draft-pool .row { display: flex; flex-wrap: wrap; gap: 10px; }
-
-.draft-focus { position: fixed; inset: auto 0 0; z-index: 2; display: grid; justify-items: center; gap: 10px; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); background: #0b1120f5; border-top: 1px solid #c6aa775e; }
-.draft-focus .dcard.big { --w: 190px; }
-.draft-focus .row { display: flex; gap: 10px; }
 
 /* ---------- stage: the play being resolved, big and readable in the middle ---------- */
 .duel-stage[hidden] { display: none; }
@@ -89,8 +63,8 @@
 }
 .duel-stage > * { pointer-events: auto; }
 .duel-stage p { margin: 0; }
-.duel-stage .say { padding: 6px 16px; border-radius: 20px; background: #0b1120e6; border: 1px solid var(--c); color: #fae6b1; font-weight: 600; font-size: 15px; box-shadow: 0 0 18px color-mix(in srgb, var(--c) 45%, transparent); }
-.duel-stage .sub { max-width: 440px; padding: 6px 14px; border-radius: 10px; background: #0b1120e6; }
+.duel-stage .say { padding: 6px 16px; border-radius: 20px; background: #292622f5; border: 1px solid var(--c); color: #fae6b1; font-weight: 600; font-size: 15px; box-shadow: 0 0 18px color-mix(in srgb, var(--c) 45%, transparent); }
+.duel-stage .sub { max-width: 440px; padding: 6px 14px; border-radius: 10px; background: #292622f5; }
 .duel-stage .warn { color: #ff8a95; }
 .duel-stage.hit-me .row .dcard { box-shadow: 0 0 0 2px #ff5d6c, 0 0 34px #ff5d6c99; }
 .duel-stage .row { display: flex; gap: 10px; justify-content: center; position: relative; }
@@ -102,7 +76,7 @@
 }
 
 /* reaction prompt, under the staged attack */
-.duel-react { display: grid; justify-items: center; gap: 8px; padding: 10px 16px 12px; border-radius: 12px; background: #151e32f5; border: 1px solid #c6aa775e; box-shadow: 0 12px 40px #000a; }
+.duel-react { display: grid; justify-items: center; gap: 8px; padding: 10px 16px 12px; border-radius: 12px; background: #292622; border: 1px solid #c6aa775e; box-shadow: 0 12px 40px #000a; }
 .duel-react:empty { display: none; }
 .duel-react .ask { font-weight: 600; }
 .duel-react .row { display: flex; gap: 8px; justify-content: center; }
@@ -136,7 +110,7 @@
 @keyframes duel-pulse { to { fill-opacity: .55; } }
 .badges, .badges3d { pointer-events: none; }
 .badge-n, .badges3d .badge-n { font: 800 9px/1 sans-serif; fill: #fff; stroke: #0b1120; stroke-width: 2.5px; paint-order: stroke; }
-.duel-meta { grid-column: 1 / -1; display: flex; gap: 8px; font-size: 12px; color: #bdc2d0; }
+.duel-meta { grid-column: 1 / -1; display: flex; gap: 8px; font-size: 12px; color: inherit; }
 .duel-who { padding: 3px 10px; border-left: 3px solid var(--c) !important; }
 
 @media (max-width: 760px), (max-height: 560px) {
@@ -144,7 +118,7 @@
   .duel-hand .dcard .ds, .duel-hand .dcard .kd { display: none; }
   .duel-hand .dcard + .dcard { margin-left: -18px; }
   .floating .duel-hand { margin-bottom: -30px; }
-  .draft-pool .dcard { --w: 92px; }
+
   .draft-pool .dcard .ds { display: none; }
   .duel-info { font-size: 12px; }
   .duel-stage { top: 40%; }

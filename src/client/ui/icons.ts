@@ -13,3 +13,5 @@ const paths = {
 export function icon(name: keyof typeof paths) {
   return `<svg aria-hidden="true" class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
 }
+
+export const wordmark = '<div class="wordmark"><img src="/art/hac-an/knight.webp" alt="">Thiên Mã</div>';

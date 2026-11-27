@@ -8,7 +8,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GATE, HOME, STABLE, absOf, seatOf } from '../../core/board.ts';
 import type { GameEvent, GameState, HorseFx, Trap } from '../../core/types.ts';
 import { TIMING } from '../../session.ts';
-import { animate, burst, done, explosion, iconPop, impact, sfxText, shake, svg, utils } from '../render/fx.ts';
+import { animate, done, iconPop, svg, utils } from '../render/fx.ts';
 import { CELL, TRACK_CELLS, horseXY } from '../render/layout.ts';
 import type { BoardRenderer, Spot } from '../render/renderer.ts';
 import { INK, disposeRenderer, noOutline, toon } from './toon.ts';
@@ -16,8 +16,9 @@ import { mergeStatic } from './merge.ts';
 import { SpiritDust, smokeRibbons, time as smokeTime, type Smoke } from './spirit.ts';
 import { DUEL_SKIN, STATUS_ICON, TILE_SKIN } from '../render/skins.ts';
 import { AVATARS, isAvatar } from '../../protocol.ts';
-import { loadAvatar, rimLit } from './avatar-preview.ts';
-import { THEME, seatColor } from '../render/theme.ts';
+import { loadAvatar, rimLit, steelUp } from './avatar-preview.ts';
+import { inkEffect, reducedMotion } from '../render/ink-effects.ts';
+import { seatColor } from '../render/theme.ts';
 
 // ---------- assets ----------
 
@@ -194,9 +195,9 @@ export class Board3D implements BoardRenderer {
   constructor(host: HTMLElement) {
     this.el = document.createElement('div');
     this.el.className = 'board3d';
-    host.appendChild(this.el);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    host.appendChild(this.el);
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -320,26 +321,22 @@ export class Board3D implements BoardRenderer {
       case 'kick':
         await this.kick(e.horse);
         break;
-      case 'tile': {
-        const [x, y] = this.screen(this.horses[e.horse].root.position, 0.8);
-        if (e.tile === 'bomb') {
-          shake(this.el, 14);
-          explosion(this.fx, x, y);
-          sfxText(this.fx, x, y, 'DOKAAN!', '#ff7a59');
-        }
-        await iconPop(this.fx, x, y, TILE_SKIN[e.tile].icon, TILE_SKIN[e.tile].color);
+      case 'tile':
+        await this.inkAt(this.horses[e.horse].root.position, e.tile);
         break;
-      }
+      case 'card':
+        if (e.target >= 0) await this.inkAt(this.horses[e.target].root.position, e.card);
+        break;
       case 'shield':
         this.horses[e.horse].bubble.visible = e.on;
-        if (e.on) await burst(this.fx, ...this.screen(this.horses[e.horse].root.position, 0.5), ['#7fd8ff', '#ffffff'], 10);
+        if (e.on) await this.inkAt(this.horses[e.horse].root.position, 'shield', true);
         break;
       case 'roll':
         this.gust = 1;
         break;
       case 'freeze':
         this.horses[e.horse].ice.visible = e.on;
-        if (e.on) await burst(this.fx, ...this.screen(this.horses[e.horse].root.position, 0.5), ['#bdf0ff', '#ffffff'], 14);
+        if (e.on) await this.inkAt(this.horses[e.horse].root.position, 'ice', true);
         break;
       case 'status': {
         const hz = this.horses[e.horse];
@@ -366,10 +363,7 @@ export class Board3D implements BoardRenderer {
         const g = this.traps.get(e.abs);
         this.traps.delete(e.abs);
         if (g) this.world.remove(g);
-        const [x, y] = this.screen(at, 0.4);
-        shake(this.el, 8);
-        burst(this.fx, x, y, ['#b58cff', '#ffffff', '#ffe14d'], 16);
-        await iconPop(this.fx, x, y, DUEL_SKIN[e.kind] ?? '❔', '#b58cff');
+        await this.inkAt(at, 'spring');
         break;
       }
       case 'link':
@@ -427,10 +421,6 @@ export class Board3D implements BoardRenderer {
     }
     const [x, y] = this.screen(v, 'horse' in at ? 0.6 : 0);
     return [r.x + x, r.y + y];
-  }
-
-  cheer(horse: number, icon: string, color: string) {
-    return iconPop(this.fx, ...this.screen(this.horses[horse].root.position, 0.8), icon, color);
   }
 
   face(seat: number) {
@@ -617,6 +607,11 @@ export class Board3D implements BoardRenderer {
     return [((p.x + 1) / 2) * this.el.clientWidth, ((1 - p.y) / 2) * this.el.clientHeight];
   }
 
+  private inkAt(position: THREE.Vector3, kind: string, rippleOnly = false) {
+    const contact = position.clone(); // The camera can orbit while the struck horse recoils.
+    return inkEffect(this.fx, () => this.screen(contact, 0.3), kind, rippleOnly);
+  }
+
   private faceCenter(p: THREE.Vector3) {
     return Math.atan2(-p.x, -p.z);
   }
@@ -766,7 +761,7 @@ export class Board3D implements BoardRenderer {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
       m.castShadow = true;
-      const mat = rimLit(noOutline((m.material as GlowMaterial).clone()), 0.9); // a bit brighter: the avatar is only ~80 px tall here
+      const mat = rimLit(steelUp(noOutline((m.material as GlowMaterial).clone()), this.renderer, 1.4), 0.9); // a bit brighter: the avatar is only ~80 px tall here
       glow.push(Object.assign(mat, { emissive: new THREE.Color(seatColor(seat).main).multiplyScalar(0.35), emissiveIntensity: 0 })); // a tint, not a dye
       m.material = mat;
     });
@@ -856,33 +851,33 @@ export class Board3D implements BoardRenderer {
 
   private async teleport(id: number, to: number) {
     const h = this.horses[id];
-    burst(this.fx, ...this.screen(h.root.position, 0.4), ['#b28dff', '#ffffff', '#6ee7ff'], 12);
-    await done(animate(h.body.scale, { x: 0, y: 0, z: 0, duration: 280, ease: 'inBack' }));
+    const still = reducedMotion();
+    void this.inkAt(h.root.position, 'portal', true);
+    if (!still) await done(animate(h.body.scale, { x: 0, y: 0, z: 0, duration: 280, ease: 'inBack' }));
     this.pos[id] = to;
     this.paintCells();
     h.root.position.copy(this.at(id));
     this.turn(h, this.heading(id, to), 0);
-    burst(this.fx, ...this.screen(h.root.position, 0.4), ['#b28dff', '#ffffff', '#6ee7ff'], 12);
-    await done(animate(h.body.scale, { x: 1, y: 1, z: 1, duration: 320, ease: 'outBack(2)' }));
+    void this.inkAt(h.root.position, 'portal', true);
+    if (!still) await done(animate(h.body.scale, { x: 1, y: 1, z: 1, duration: 320, ease: 'outBack(2)' }));
   }
 
   private async kick(id: number) {
     const h = this.horses[id];
-    const [x, y] = this.screen(h.root.position, 0.5);
-    const color = seatColor(seatOf(this.s, this.s.horses[id].owner)).main;
-    shake(this.el, 10);
-    impact(this.fx, x, y, color);
-    burst(this.fx, x, y, [color, '#fff', '#ffe14d'], 16);
-    sfxText(this.fx, x, y, THEME.sfx[Math.floor(Math.random() * THEME.sfx.length)], '#ffe14d');
-    await Promise.all([
-      done(animate(h.root.position, { y: h.root.position.y + 3.5, duration: 380, ease: 'outQuad' })),
-      done(animate(h.body.rotation, { y: h.body.rotation.y + Math.PI * 4, x: 0.6, duration: 380, ease: 'outQuad' })),
-    ]);
-    await done(animate(h.body.scale, { x: 0, y: 0, z: 0, duration: 120 }));
+    const still = reducedMotion();
+    const strike = this.inkAt(h.root.position, 'kick');
+    if (!still) {
+      await Promise.all([
+        done(animate(h.root.position, { y: h.root.position.y + 0.9, duration: 170, ease: 'outQuad' })),
+        done(animate(h.body.rotation, { x: 0.4, duration: 170, ease: 'outQuad' })),
+      ]);
+      await done(animate(h.body.scale, { x: 0, y: 0, z: 0, duration: 130 }));
+    }
+    await strike;
     this.pos[id] = STABLE;
     this.paintCells();
     h.root.position.copy(this.at(id));
     utils.set(h.body.rotation, { x: 0, y: this.faceCenter(h.root.position) });
-    await done(animate(h.body.scale, { x: 1, y: 1, z: 1, duration: 260, ease: 'outBack(3)' }));
+    if (!still) await done(animate(h.body.scale, { x: 1, y: 1, z: 1, duration: 110, ease: 'outQuad' }));
   }
 }

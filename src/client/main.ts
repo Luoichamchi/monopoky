@@ -1,6 +1,7 @@
 // App shell: game mode → avatar → (offline game vs 3 bots | online lobby → online game).
 import './style.css';
 import './menu.css';
+import { wordmark } from './ui/icons.ts';
 import type { Socket } from 'socket.io-client';
 import type { BotLevel, PlayerConfig } from '../core/types.ts';
 import { VARIANTS } from '../core/variants/index.ts';
@@ -16,7 +17,6 @@ import { look, saveLook } from './look.ts';
 import type { TemplateKind } from './render/renderer.ts';
 import { GameScreen } from './ui/game.ts';
 import { esc, save, store } from './ui/dom.ts';
-import { icon } from './ui/icons.ts';
 
 const app = document.getElementById('app')!;
 const KINDS: SeatKind[] = ['human', 'easy', 'normal', 'hard', 'expert', 'off'];
@@ -47,30 +47,34 @@ function seatEditor(seats: SeatKind[], editable: (i: number) => boolean, names: 
       return `<div class="seat" style="--c:${c.main};--l:${c.light}">
         <span class="seat-dot">♞</span><b>${c.name}</b>
         <span class="seat-name">${names(i)}</span>
-        <select data-seat="${i}" ${editable(i) ? '' : 'disabled'}>${opts}</select>
+        <select aria-label="Ghế ${c.name}" data-seat="${i}" ${editable(i) ? '' : 'disabled'}>${opts}</select>
       </div>`;
     })
     .join('');
 }
 
-const LOGO = `<h1 class="logo"><span class="eyebrow">${icon('star')} Tinh bàn Thiên Mã</span>Cờ Cá Ngựa</h1>`;
+const MODE_HINTS: Record<string, string> = {
+  classic: 'Đổ 6 để xuất chuồng',
+  party: 'Ô đặc biệt và thẻ bài',
+  duel: 'Chọn 12 lá trước trận',
+};
 
-const variantPicker = (current: string, disabled = false) =>
-  `<div class="variants">${VARIANTS.map(
-    v => `<label class="variant ${v.id === current ? 'on' : ''}" title="${esc(v.desc)}">
-      <input type="radio" name="variant" value="${v.id}" ${v.id === current ? 'checked' : ''} ${disabled ? 'disabled' : ''}>
-      <b>${icon(v.id === 'party' ? 'star' : v.id === 'duel' ? 'card' : 'hoof')}${esc(v.name)}</b><small>${esc(v.desc)}</small></label>`,
-  ).join('')}</div>`;
+const variantPicker = (current: string) =>
+  `<div class="variants" role="radiogroup" aria-label="Kiểu chơi">${VARIANTS.map(v => `
+    <label class="variant mode-option" title="${esc(v.desc)}">
+      <input type="radio" name="variant" value="${v.id}" ${v.id === current ? 'checked' : ''}>
+      <img src="/art/hac-an/${v.id}.webp" alt="">
+      <span><b>${esc(v.name)}</b><small>${esc(MODE_HINTS[v.id] ?? v.desc)}</small></span>
+    </label>`).join('')}</div>`;
 
 // ---------------- menu: 1. game mode ----------------
 
 function menu() {
   screen(() => {
     app.innerHTML = `
-      <main class="menu"><div class="menu-grid">
+      <main class="menu"><header class="masthead">${wordmark}</header><div class="menu-grid">
         <div class="menu-side">
-          ${LOGO}
-          <p class="tagline">Phiên bản anime — đổ xúc xắc, đá ngựa, phá đảo!</p>
+          <h1>Cờ Cá Ngựa</h1>
         </div>
         <section class="card">
           <div class="h-row"><span class="eyebrow">Bước 1 / 2</span>
@@ -78,14 +82,14 @@ function menu() {
               .map(k => `<label><input type="radio" name="look" value="${k}" ${look.board === k ? 'checked' : ''}>${k.toUpperCase()}</label>`)
               .join('')}</span></div>
           <h3>Chọn kiểu chơi</h3>${variantPicker(prefs.variant)}
-          <button class="btn big" id="next">Tiếp: chọn avatar →</button>
+          <button class="btn big" id="next">Chọn avatar →</button>
         </section>
       </div></main>`;
     app.querySelectorAll<HTMLInputElement>('input[name=variant]').forEach(r =>
       (r.onchange = () => {
         prefs.variant = r.value;
         persist();
-        app.querySelectorAll('.variant').forEach(l => l.classList.toggle('on', l.contains(r)));
+
       }),
     );
     app.querySelectorAll<HTMLInputElement>('input[name=look]').forEach(r =>
@@ -105,20 +109,20 @@ function menu() {
 function pickAvatar(joinId?: string) {
   screen(() => {
     app.innerHTML = `
-      <main class="menu"><section class="card avatar-pick">
-        <div class="avatar-stage" aria-hidden="true"><strong class="stage-cap"></strong></div>
+      <main class="menu"><header class="masthead">${wordmark}</header><section class="card avatar-pick">
+        <div class="avatar-stage" aria-hidden="true"><img class="avatar-fallback" alt=""><strong class="stage-cap"></strong></div>
         <div class="avatar-side">
         <span class="eyebrow">${joinId ? `Phòng ${esc(joinId)}` : 'Bước 2 / 2'}</span>
         <h3>Chọn avatar</h3>
         <div class="avatar-list" role="radiogroup" aria-label="Avatar">${AVATARS.map(a => `
-          <label class="variant avatar-opt ${a.id === prefs.avatar ? 'on' : ''}">
-            <input type="radio" name="avatar" value="${a.id}" ${a.id === prefs.avatar ? 'checked' : ''}><b>${a.name}</b>
+          <label class="variant avatar-opt">
+            <input type="radio" name="avatar" value="${a.id}" ${a.id === prefs.avatar ? 'checked' : ''}><img alt="" src="/art/hac-an/${a.id}.webp"><b>${a.name}</b>
           </label>`).join('')}</div>
         <label class="field">Tên của bạn <input id="name" maxlength="16" placeholder="Sakura" value="${esc(prefs.name)}"></label>
         ${joinId
-          ? `<button class="btn big" id="join">▶ Vào phòng ${esc(joinId)}</button>`
-          : `<button class="btn big" id="offline">▶ Chơi với máy</button>
-        <p class="or">hoặc chơi online với bạn bè</p>
+          ? `<button class="btn big" id="join">Vào phòng ${esc(joinId)}</button>`
+          : `<button class="btn big" id="offline">Chơi với máy</button>
+        <p class="or">Chơi cùng bạn bè</p>
         <div class="row">
           <button class="btn" id="create">Tạo phòng</button>
           <input id="code" maxlength="4" placeholder="MÃ PHÒNG" class="code" aria-label="Mã phòng">
@@ -130,22 +134,32 @@ function pickAvatar(joinId?: string) {
     const $ = <T extends HTMLElement>(sel: string) => app.querySelector<T>(sel)!;
     let preview: { show(id: string): unknown; destroy(): void } | undefined;
     let gone = false;
-    const caption = (id: string) => ($('.stage-cap').textContent = AVATARS.find(a => a.id === id)!.name);
+    const caption = (id: string) => {
+      $('.stage-cap').textContent = AVATARS.find(a => a.id === id)!.name;
+      $<HTMLImageElement>('.avatar-fallback').src = `/art/hac-an/${id}.webp`;
+    };
+    const show = async (id: string) => {
+      caption(id);
+      $('.avatar-stage').classList.remove('rendered');
+      if (!preview) return;
+      try {
+        await preview.show(id);
+        if (!gone && prefs.avatar === id) $('.avatar-stage').classList.add('rendered');
+      } catch (e) { console.warn('avatar unavailable', e); }
+    };
     caption(prefs.avatar);
     import('./render3d/avatar-preview.ts')
       .then(({ AvatarPreview }) => {
         if (gone) return;
         preview = new AvatarPreview($('.avatar-stage'));
-        preview.show(prefs.avatar);
+        void show(prefs.avatar);
       })
       .catch(e => console.warn('avatar preview unavailable (WebGL?)', e)); // the list still works
     app.querySelectorAll<HTMLInputElement>('input[name=avatar]').forEach(r =>
       (r.onchange = () => {
         prefs.avatar = r.value;
         persist();
-        app.querySelectorAll('.avatar-opt').forEach(l => l.classList.toggle('on', l.contains(r)));
-        caption(r.value);
-        preview?.show(r.value);
+        void show(r.value);
       }),
     );
     $<HTMLInputElement>('#name').oninput = e => ((prefs.name = (e.target as HTMLInputElement).value), persist());
@@ -245,30 +259,30 @@ function lobby(sock: Socket, r: RoomView) {
     return `${esc(s.name)} ${avatar && `· ${avatar}`} ${s.connected ? '🟢' : '⚪'} ${i === r.mySeat ? '(bạn)' : ''}`;
   };
   app.innerHTML = `
-    <main class="menu"><div class="menu-grid">
+    <main class="menu room"><header class="masthead">${wordmark}</header><div class="menu-grid">
       <div class="menu-side">
-        ${LOGO}
         <section class="card lobby">
           <h3>Phòng <span class="room-code">${r.id}</span></h3>
           <p class="hint">Gửi link này cho bạn bè:</p>
-          <div class="row"><input readonly value="${link}" class="link" aria-label="Link phòng"><button class="btn ghost" id="copy">Sao chép</button></div>
+          <div class="row"><input readonly value="${link}" class="link" aria-label="Link phòng"><button class="btn ghost" id="copy">Sao chép link</button></div>
           <div class="row" style="margin-top:10px"><button class="btn ghost" id="back">← Rời phòng</button></div>
         </section>
       </div>
       <section class="card">
-        <h3>Chế độ</h3>${variantPicker(r.variant, !r.isHost)}
+        <label class="field">Chế độ<select name="variant" ${r.isHost ? '' : 'disabled'}>
+          ${VARIANTS.map(v => `<option value="${v.id}" ${v.id === r.variant ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
         <h3>Ghế ngồi</h3>
         <div class="seats">${seatEditor(r.seats.map(s => s.kind), i => r.isHost && i !== r.mySeat, names)}</div>
-        ${r.isHost ? '<button class="btn big" id="start">▶ Bắt đầu</button>' : '<p>Chờ chủ phòng bắt đầu…</p>'}
+        ${r.isHost ? '<button class="btn big" id="start">Bắt đầu</button>' : '<p>Chờ chủ phòng bắt đầu…</p>'}
       </section>
     </div></main>`;
   const send = () =>
     sock.emit('config', {
-      variant: app.querySelector<HTMLInputElement>('input[name=variant]:checked')?.value,
+      variant: app.querySelector<HTMLSelectElement>('select[name=variant]')?.value,
       seats: [...app.querySelectorAll<HTMLSelectElement>('select[data-seat]')].map(s => s.value),
     });
   if (r.isHost) {
-    app.querySelectorAll<HTMLInputElement>('input[name=variant]').forEach(i => (i.onchange = send));
+    app.querySelector<HTMLSelectElement>('select[name=variant]')!.onchange = send;
     app.querySelectorAll<HTMLSelectElement>('select[data-seat]').forEach(s => (s.onchange = send));
     app.querySelector<HTMLButtonElement>('#start')!.onclick = () => sock.emit('start');
   }
